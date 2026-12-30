@@ -4,7 +4,8 @@ local function signal()
 end
 local Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function() return {} end}
 local heartbeat=signal()
-local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,preview)
+local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,preview,token)
+    p.resetToken=token
     p.preview=preview
     p.data=data
     p.status=status
@@ -37,6 +38,8 @@ local stations={}
 local room={new=function(slot,interact)
     stations[slot]=interact
     return {spawn={Position=slot},model={Destroy=function() end},update=function() end,
+        home=function(p) p.far=false; p.outside=false; p.recovered=true end,
+        outside=function(p) return p.outside end,
         near=function(p,id) return not p.far and p.data.pcs[id]~=nil end}
 end}
 local script={Parent={Room=room}}
@@ -93,7 +96,7 @@ assert(a.data.seconds==1 and a.data.stock==2 and b.data.stock==0)
 cmd(a,"power",99)
 cmd(a,{},1)
 heartbeat.fire(59)
-assert(a.data.stock==120 and a.data.cash==38*600)
+assert(a.data.stock==120 and a.data.cash==40*600 and a.data.due==2*600)
 a.far=true
 cmd(a,"sell")
 assert(a.screen=="walk" and a.data.stock==120)
@@ -125,7 +128,7 @@ assert(#again.data.pcs==1 and again.data.cash==48*600)
 again.data.cash=220*600
 cmd(again,"buy")
 cmd(again,"buy")
-assert(#again.data.pcs==2 and again.data.cash==0)
+assert(#again.data.pcs==2 and Farm.available(again.data)==0)
 cmd(again,"mode",2)
 assert(again.data.pcs[2].turbo)
 cmd(again,"close")
@@ -135,7 +138,7 @@ again.data.stock=42
 cmd(again,"sell",2)
 assert(again.data.stock==42)
 cmd(again,"buy")
-assert(again.data.cash==0)
+assert(Farm.available(again.data)==0)
 cmd(again,"power",1)
 assert(again.data.pcs[1].on)
 cmd(again,"power",2)
@@ -146,6 +149,18 @@ assert(again.data.seconds==60 and again.data.pcs[2].age==0)
 cmd(again,"resume")
 heartbeat.fire(1)
 assert(again.data.pcs[2].age==1)
+local owed=again.data.due
+assert(owed>0 and again.data.held==220*600)
+Players.PlayerRemoving.fire(again)
+again=joinTest(1)
+cmd(again,"begin")
+assert(again.data.held==220*600 and again.data.due==owed and #again.data.pcs==2)
+stations[1](again,1)
+local after=again.data.cash+Farm.settlement(again.data)
+cmd(again,"sell")
+assert(again.data.cash==after and again.data.held==0 and again.data.due==0)
+cmd(again,"sell")
+assert(again.data.cash==after)
 Players.PlayerRemoving.fire(c)
 local second=joinTest(1)
 assert(second.kicked)
@@ -169,5 +184,34 @@ Players.PlayerRemoving.fire(owner)
 owner=joinTest(8)
 cmd(owner,"begin")
 assert(#owner.data.pcs==2 and owner.data.reserve==nil)
+cmd(owner,"theme")
+cmd(owner,"hints")
+cmd(owner,"newGame","bad")
+assert(#owner.data.pcs==2)
+cmd(owner,"pause")
+cmd(owner,"askReset")
+local code=owner.resetToken
+assert(code and owner.screen=="pause")
+cmd(owner,"cancel")
+cmd(owner,"newGame",code)
+assert(#owner.data.pcs==2 and not owner.resetToken)
+cmd(owner,"askReset")
+clock+=46
+cmd(owner,"newGame",owner.resetToken)
+assert(#owner.data.pcs==2 and not owner.resetToken)
+cmd(owner,"askReset")
+cmd(owner,"newGame","wrong")
+assert(#owner.data.pcs==2)
+cmd(owner,"newGame",owner.resetToken)
+assert(#owner.data.pcs==1 and owner.data.cash==24000 and owner.data.seconds==0)
+assert(owner.screen=="walk" and owner.data.light and not owner.data.hints and not owner.resetToken)
+assert(#db["8"].data.pcs==1 and #again.data.pcs==2)
+heartbeat.fire(2)
+cmd(owner,"newGame",code)
+assert(owner.data.seconds==2)
+owner.outside=true
+owner.recovered=false
+heartbeat.fire(0.1)
+assert(owner.recovered and not owner.root.Anchored)
 game.close()
 assert(db["1"].owner=="" and db["2"].owner=="" and db["4"].owner=="")

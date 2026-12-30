@@ -24,7 +24,7 @@ assert(Farm.net(s)==8)
 act("mode")
 assert(Farm.net(s)==11)
 advance(60)
-assert(s.stock==180 and s.cash==36*600)
+assert(s.stock==180 and s.cash==40*600 and s.due==4*600)
 act("sell")
 act("sell")
 assert(s.cash==51*600 and s.stock==0 and s.sold)
@@ -66,7 +66,7 @@ act("buy")
 assert(#s.pcs==1 and s.cash==before)
 assert(Farm.purchase(s))
 assert(not Farm.purchase(s))
-assert(#s.pcs==2 and s.cash==before-220*600)
+assert(#s.pcs==2 and s.cash==before and Farm.available(s)==before-220*600)
 act("power",2)
 assert(s.pcs[2].on and s.pcs[1]~=s.pcs[2])
 act("power",3)
@@ -80,7 +80,7 @@ assert(not Farm.valid(nil) and not Farm.valid({}))
 other.pcs[1].heat=500
 assert(not Farm.valid(other))
 assert(R.inspection(false,true,1,3)=="violation")
-assert(s.cash==before-220*600)
+assert(s.cash==before and Farm.available(s)==before-220*600)
 local resumed=table.clone(s)
 resumed.pcs={table.clone(s.pcs[1]),table.clone(s.pcs[2])}
 Farm.tick(resumed)
@@ -115,7 +115,7 @@ assert(not Farm.install(new) and not Farm.purchase(new))
 new.cash=220*600-1
 assert(not Farm.purchase(new))
 new.cash+=1
-assert(Farm.purchase(new) and new.cash==0 and #new.pcs==2)
+assert(Farm.purchase(new) and Farm.available(new)==0 and #new.pcs==2)
 assert(Farm.load(new) and #new.pcs==2)
 new.reserve=spare
 assert(not Farm.load(new))
@@ -141,8 +141,26 @@ farm.pcs[2].on=true
 farm.pcs[1].heat=80
 farm.pcs[1].dirty=true
 Farm.tick(farm)
-assert(farm.stock==6.5 and farm.cash==-110 and Farm.remaining(farm)==60)
+assert(farm.stock==6.5 and farm.cash==220*600 and farm.due==110 and Farm.remaining(farm)==60)
 Farm.command(farm,"sell",1)
 assert(farm.cash==215 and farm.stock==0)
 Farm.command(farm,"sell",1)
 assert(farm.cash==215)
+
+local old04=Farm.new()
+old04.light,old04.hints,old04.due,old04.held=nil,nil,nil,nil
+old04.stock=120
+assert(Farm.load(old04) and not old04.light and old04.hints and old04.due==0 and old04.held==0)
+Farm.command(old04,"sell",1)
+assert(old04.cash==50*600)
+local ledger=Farm.new()
+ledger.cash=230*600
+assert(Farm.purchase(ledger) and Farm.available(ledger)==10*600)
+ledger.pcs[1].on=true
+for _=1,60 do Farm.tick(ledger) end
+assert(ledger.cash==230*600 and ledger.due==2*600 and ledger.stock==120)
+assert(Farm.load(ledger) and Farm.settlement(ledger)==-212*600)
+Farm.command(ledger,"sell",1)
+assert(ledger.cash==18*600 and ledger.due==0 and ledger.held==0)
+Farm.command(ledger,"sell",1)
+assert(ledger.cash==18*600)

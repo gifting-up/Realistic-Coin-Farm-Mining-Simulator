@@ -40,8 +40,8 @@ end
 -- screen: menu, walk, pause либо номер активного компьютера.
 local function send(p,a)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,if a.screen=="menu" then a.room.spawn.Position else nil,
-        if a.screen=="pause" then a.room.model else nil)
+    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,
+        if a.screen=="menu" or a.screen=="pause" then a.room.model else nil,a.resetToken)
 end
 
 local function freeze(p,a)
@@ -122,13 +122,40 @@ event.OnServerEvent:Connect(function(p,action,index)
     if a.requests>=20 then return end
     a.requests+=1
     if action=="ready" then send(p,a); return end
-    if action=="pause" and a.active then
+    local atMenu=a.screen=="menu" or a.screen=="pause"
+    if action=="askReset" and atMenu then
+        a.resetToken=game:GetService("HttpService"):GenerateGUID(false)
+        a.resetUntil=now+45
+    elseif action=="cancel" and atMenu then
+        a.resetToken=nil
+    elseif action=="newGame" and atMenu then
+        if not a.resetToken or index~=a.resetToken then return end
+        a.resetToken=nil
+        if now>a.resetUntil then send(p,a); return end
+        local fresh=Farm.new()
+        fresh.lang,fresh.light,fresh.hints=a.data.lang,a.data.light,a.data.hints
+        a.data=fresh
+        a.pausedFrom=nil
+        a.elapsed=0
+        a.active=true
+        a.screen="walk"
+        a.room.home(p)
+        if a.persistent then
+            a.savedAt=now
+            task.spawn(sync,p,a,false)
+        end
+    elseif action=="theme" then
+        a.data.light=not a.data.light
+    elseif action=="hints" then
+        a.data.hints=not a.data.hints
+    elseif action=="pause" and a.active then
         a.pausedFrom=a.screen
         a.active=false
         a.screen="pause"
         freeze(p,a)
     elseif (action=="begin" and a.screen=="menu") or (action=="resume" and a.screen=="pause") then
         a.active=true
+        a.resetToken=nil
         local last=a.pausedFrom
         a.screen=if type(last)=="number" and a.room.near(p,last) then last else "walk"
         a.pausedFrom=nil
@@ -166,6 +193,13 @@ game:BindToClose(function()
 end)
 Run.Heartbeat:Connect(function(dt)
     for p,a in profiles do
+        if a.room and a.room.outside(p) then
+            a.room.home(p)
+            a.pausedFrom=nil
+            if a.active then a.screen="walk" end
+            freeze(p,a)
+            send(p,a)
+        end
         if a.active then
             -- Доли секунды принадлежат игроку и сохраняются на паузе.
             a.elapsed+=dt
@@ -180,6 +214,10 @@ Run.Heartbeat:Connect(function(dt)
                 a.room.update(a.data)
                 send(p,a)
             end
+        end
+        if a.resetToken and os.clock()>a.resetUntil then
+            a.resetToken=nil
+            send(p,a)
         end
         if a.room and a.persistent and not a.busy and os.clock()-(a.savedAt or 0)>45 then
             a.savedAt=os.clock()

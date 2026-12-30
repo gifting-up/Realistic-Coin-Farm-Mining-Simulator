@@ -7,7 +7,7 @@ Farm.peakTariff = 70
 Farm.cycle = 300
 Farm.lowSeconds = 240
 
--- Конфигурацию определяет место, поэтому формат сохранения 0.3 не меняется.
+-- Конфигурацию определяет место. Профили до версии 0.5 дополняются при загрузке.
 Farm.specs = table.freeze({
     table.freeze({
         model="Vektor Mini", cpu="Orbis 2C", gpu="Flux S2 · 2 GB",
@@ -26,7 +26,7 @@ end
 
 function Farm.new()
     return {cash=24000, stock=0, seconds=0, sold=false, repaired=false,
-        lang="", pcs={machine()}, layout=3, reserve=nil :: typeof(machine())?}
+        lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: typeof(machine())?}
 end
 export type State = typeof(Farm.new())
 
@@ -42,8 +42,10 @@ end
 function Farm.valid(value: any): boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() do
-        if key~="layout" and type(value[key])~=type(default) then return false end
+        local optional=key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
+        if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
     end
+    if (value.due or 0)<0 or (value.held or 0)<0 then return false end
     if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
     for i=1,#value.pcs do
@@ -54,6 +56,11 @@ end
 
 function Farm.load(value: any): State?
     if not Farm.valid(value) then return nil end
+    -- До версии 0.5 энергия уже была оплачена. Повторно её не списываем.
+    if value.light==nil then value.light=false end
+    if value.hints==nil then value.hints=true end
+    value.due=value.due or 0
+    value.held=value.held or 0
     if value.layout==nil then
         if #value.pcs==2 then value.reserve=table.remove(value.pcs,2) end
         value.layout=3
@@ -107,7 +114,7 @@ function Farm.tick(s: State)
         if pc.on then
             -- Половина деления при перегреве хранится точно, без округления на тике.
             s.stock += Farm.output(pc,i)*2
-            s.cash -= Farm.watts(pc,i)*tariff/100
+            s.due += Farm.watts(pc,i)*tariff/100
             pc.age += 1
             local target = if pc.dirty then 98 elseif pc.turbo then 74 else 53
             pc.heat += math.clamp(target-pc.heat,-2,1)
@@ -120,9 +127,18 @@ function Farm.tick(s: State)
     s.seconds += 1
 end
 
+-- Деньги за оборудование сразу недоступны. Общий расчёт происходит при продаже ISK.
+function Farm.available(s: State): number
+    return s.cash-s.held
+end
+
+function Farm.settlement(s: State): number
+    return s.stock*Farm.coin*5-s.due-s.held
+end
+
 function Farm.purchase(s: State): boolean
-    if s.reserve or #s.pcs~=1 or s.cash<Farm.price*600 then return false end
-    s.cash-=Farm.price*600
+    if s.reserve or #s.pcs~=1 or Farm.available(s)<Farm.price*600 then return false end
+    s.held+=Farm.price*600
     table.insert(s.pcs,machine())
     return true
 end
@@ -132,7 +148,8 @@ function Farm.command(s: State, action: string, index: number)
     if action=="ru" or action=="en" then
         s.lang=action
     elseif action=="sell" and s.stock>0 then
-        s.cash += s.stock*Farm.coin*5
+        s.cash += Farm.settlement(s)
+        s.due,s.held=0,0
         s.stock=0
         s.sold=true
     elseif pc then

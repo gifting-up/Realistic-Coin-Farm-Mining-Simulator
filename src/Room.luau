@@ -56,28 +56,51 @@ function Room.new(slot,interact)
         end
     end
     local targets={}
-    local function terminal(b,id,name)
+    local function terminal(b,id)
         targets[id]=b
         local prompt=Instance.new("ProximityPrompt")
-        prompt.ObjectText=name
+        prompt.ObjectText=""
         prompt.ActionText="FarmOS"
-        prompt.RequiresLineOfSight=false
+        prompt.RequiresLineOfSight=true
         prompt.MaxActivationDistance=8
         prompt.ClickablePrompt=true
         prompt.Parent=b
         prompt.Triggered:Connect(function(visitor) interact(visitor,id) end)
     end
+    local function outside(player)
+        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return false end
+        local pos=root.Position-offset
+        return pos.Y<0.25 or pos.Y>13.6 or math.abs(pos.X)>15.8 or math.abs(pos.Z)>12.6
+    end
     local function near(player,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        return root and targets[id] and (root.Position-targets[id].Position).Magnitude<=9
+        local target=targets[id]
+        return root and target and not outside(player) and root.Position.Z>target.Position.Z
+            and (root.Position-target.Position).Magnitude<=9
     end
 
     local spawn=part(0,0.05,3,3,0.1,3,steel,nil,"SpawnLocation")
+    local function home(player)
+        local char=player.Character
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local human=char:FindFirstChildOfClass("Humanoid")
+        if human and human.SeatPart then
+            local weld=human.SeatPart:FindFirstChild("SeatWeld")
+            if weld and weld.Part1 and weld.Part1:IsDescendantOf(char) then weld:Destroy() end
+            human.Sit=false
+        end
+        char:PivotTo(CFrame.new(spawn.Position+Vector3.new(0,3.8,0)))
+        root.AssemblyLinearVelocity=Vector3.zero
+        root.AssemblyAngularVelocity=Vector3.zero
+    end
     spawn.Transparency=1
     spawn.Duration=0
     spawn.CanCollide=false
     for _,v in spawn:GetChildren() do if v:IsA("Decal") then v:Destroy() end end
-    part(0,-0.5,0,32,1,26,steel)
+    part(0,-3,0,33,6,27,steel).Name="Foundation"
+    part(0,-6,0,164,2,170,rgb(87,132,110)).Name="Ground"
     for x=-14,14,4 do
         for z=-10,10,4 do part(x,0,z,3.96,0.06,3.96,rgb(142,159,172)) end
     end
@@ -142,23 +165,63 @@ function Room.new(slot,interact)
     part(0,3.9,-12,32,0.22,1,white)
     for x=-15,15,5 do part(x,7.3,-12.2,0.25,7,0.42,dark) end
     strip(0,11,-11.92,30)
-    sign(part(0,12,-11.9,7,0.92,0.1,steel),"WORKSHOP   /   0"..slot,white)
-    part(0,-3,-35,96,2,50,rgb(87,156,136))
-    for i=-6,6 do
-        local h=6+(i*5)%13
-        local z=-40+(i%3)*4
-        part(i*7,h/2-2,z,6.8,h,7,rgb(98+6*(i%4),147,177))
-        for y=2,h-3,3 do part(i*7,y,z+3.55,5,0.85,0.2,white) end
+    -- Панорама Цюриза. Набережная, мост, старый город и парные башни.
+    local district=Instance.new("Model")
+    district.Name="Tsyuriz"
+    district.Parent=model
+    parent=district
+    part(0,-2.6,-27,146,1,29,rgb(48,148,174)).Name="River"
+    part(0,-2.7,-43,146,3.8,9,rgb(169,164,144),Enum.Material.Concrete)
+    part(0,-2,-14,146,3.4,1.5,steel)
+    for j=-4,4 do
+        part(j*13,1,-69,46,16+(j*13)%14,29,rgb(104,145,151)).Shape=Enum.PartType.Ball
     end
+    local facades={rgb(225,202,165),rgb(207,163,138),rgb(219,217,201),rgb(190,201,194)}
+    for j=-8,8 do
+        local x=j*6.8
+        local h=6+(j*7)%5
+        local z=-45-(j%3)*1.5
+        part(x,h/2-1,z,6.6,h,6,facades[1+j%4])
+        for _,k in {-1,1} do
+            part(x+k*1.72,h-0.18,z,4,0.42,6.4,rgb(151,77+j%3*12,61)).Orientation=Vector3.new(0,0,-k*27)
+        end
+        for y=1,h-2,2.4 do
+            part(x,y,z+3.06,5.1,1.04,0.15,rgb(80,113,132))
+        end
+        for _,k in {-1,1} do
+            part(x+k*0.98,h/2-1,z+3.17,0.68,h,0.09,facades[1+j%4])
+        end
+    end
+    for _,x in {-10,-5.7} do
+        part(x,7,-46,3.4,18,3.4,rgb(201,193,166)).Name="OldTower"
+        for _,dx in {-0.68,0.68} do part(x+dx,13.2,-44.25,0.6,2.2,0.12,dark) end
+        part(x,15.2,-46,3.85,0.5,3.85,steel)
+        part(x,16.3,-46,3.55,3.8,3.55,rgb(64,123,122)).Shape=Enum.PartType.Ball
+        part(x,18.55,-46,0.14,1.7,0.14,steel)
+    end
+    part(8,0,-26.5,4.7,0.65,26,steel).Name="Bridge"
+    for _,x in {5.76,10.24} do
+        part(x,1.37,-26.5,0.12,0.12,26,dark)
+        for z=-38,-14,4 do part(x,0.82,z,0.18,1.18,0.18,steel) end
+    end
+    for z=-35,-17,6 do part(8,-1.2,z,4.5,2.6,1.1,steel) end
+    for x=-33,33,6 do
+        if x>5 and x<11 then continue end
+        part(x,1,-40,0.39,3.7,0.39,wood)
+        part(x,3,-40,3.4,4.5,3.3,rgb(67,132,103)).Shape=Enum.PartType.Ball
+    end
+    parent=model
 
     -- Настенная разметка вместо отдельной стойки магазина.
     for i,c in spectrum do
         part(12+(i-2)*1.25,2,-11.8,0.78,3,0.12,c,neon).Orientation=Vector3.new(0,0,-20)
     end
     local stations={}
+    local models={}
     local function install(i)
         local station=Instance.new("Model")
         station.Name="PC0"..i
+        models[i]=station
         station.Parent=model
         parent=station
         local x=if i==1 then -5 else 4
@@ -190,7 +253,23 @@ function Room.new(slot,interact)
         end
         if main then strip(x,2.73,-7.55,8.45) end
         part(x,0.06,-8.05,8.45,0.06,5.8,dark)
-        sign(part(x,2.28,-7.65,3.35,0.57,0.12,graphite),if main then "01   /   MAIN" else "02   /   NODE",white)
+        -- Кресло развёрнуто к монитору. У второго рабочего места выше спинка.
+        local seatX=x+0.9
+        local cushion=if main then steel else graphite
+        part(seatX,1.76,-5.67,2.12,0.36,1.94,cushion,nil,"Seat").Name="DeskChair"
+        detail("SeatPost",seatX,1,-5.67,0.35,1.45,0.35,silver,metal)
+        for k=0,4 do
+            local angle=k*math.pi*2/5
+            local dx,dz=math.sin(angle),math.cos(angle)
+            detail("ChairFoot",seatX+dx*0.54,0.45,-5.67+dz*0.54,0.19,0.15,1.15,graphite,metal).Orientation=Vector3.new(0,k*72,0)
+            detail("Caster",seatX+dx,0.27,-5.67+dz,0.22,0.34,0.34,rubber).Shape=Enum.PartType.Cylinder
+        end
+        detail("Backrest",seatX,3.01,-4.65,2.08,if main then 2.14 else 2.65,0.26,cushion).Orientation=Vector3.new(8,0,0)
+        for _,dx in {-1.08,1.08} do
+            detail("ArmPost",seatX+dx,2.21,-5.48,0.11,0.99,0.18,graphite)
+            detail("Armrest",seatX+dx,2.69,-5.57,0.22,0.14,1.33,rubber)
+        end
+        if not main then detail("Headrest",seatX,4.55,-4.47,1.46,0.53,0.41,rubber) end
 
         -- Экран, опора, нижняя рамка с кнопками и индикатором.
         local mx=x+0.92
@@ -221,7 +300,7 @@ function Room.new(slot,interact)
             segment.Position=UDim2.fromScale(0.14+(n-1)*0.245,0.78)
             segment.Parent=display.Parent
         end
-        terminal(screen,i,if main then "PC 01  •  MAIN" else "PC 02")
+        terminal(screen,i)
         lamp(screen,blue,4,0.32)
 
         -- Кабели уходят за стойку через втулку, а не пересекают клавиши.
@@ -302,6 +381,26 @@ function Room.new(slot,interact)
         component("PSU",3.8,-10.27,0.83,1.7,silver,0.17)
         for n=1,4 do component("PSU_Vent",3.45+n*0.14,-10.27,0.06,1.16,rubber,0.19) end
         component("SSD",3.8,-8.72,0.6,0.91,if main then red else steel,0.16)
+        -- Дорожки платы, фазы питания, оребрение, чипы памяти и разъёмы.
+        for n=1,5 do
+            component("HeatsinkFin",6.18,-10.93+n*0.06,0.86,0.033,silver,0.15)
+            component("VRM",6.68,-10.97+n*0.24,0.14,0.17,steel,0.16)
+            component("Trace",5.37+n*0.055,-8.71,0.023,0.61,rgb(182,140,75),0.12)
+        end
+        for n=1,i do
+            for k=1,4 do component("MemoryChip",5.34+k*0.26,-9.45+n*0.26,0.185,0.14,rubber,0.202) end
+        end
+        for n=0,6 do
+            local t=2*math.pi*n/7
+            local blade=component("CoolerBlade",6.01+0.27*math.cos(t),-10.25+0.27*math.sin(t),0.25,0.086,silver,0.221)
+            blade.Orientation=Vector3.new(20+n*360/7,0,0)
+        end
+        component("HeatPipe",4.48,-9.6,0.07,1.92,rgb(199,133,67),0.17)
+        component("DriveLabel",3.81,-8.72,0.26,0.55,silver,0.19)
+        component("ATX",6.17,-8.47,0.72,0.19,graphite,0.18)
+        for n=0,2 do
+            component("PowerLead",5.06,-8.16-n*0.065,1.92,0.045,if main then spectrum[n+1] else graphite,0.19)
+        end
         for _,y in {3.35,7} do component("Rim",y,-9.6,0.11,3.52,graphite,0.25) end
         for _,z in {-11.29,-7.91} do component("Rim",5.14,z,3.7,0.1,graphite,0.25) end
 
@@ -335,11 +434,15 @@ function Room.new(slot,interact)
             local color=if pc.dirty or pc.trip then red elseif pc.on then green else blue
             for _,led in leds do led.Color=color end
             display.TextColor3=color
-            display.Text=string.format("FarmOS   /   0%d\n%s    %d °C",i,if pc.on then "ON" else "OFF",pc.heat)
+            display.Text=string.format("FarmOS\n%s    %d °C",if pc.on then "ON" else "OFF",pc.heat)
         end
     end
     model.Parent=workspace
-    return {spawn=spawn,model=model,near=near,update=function(data)
+    return {spawn=spawn,model=model,near=near,home=home,outside=outside,update=function(data)
+        if models[2] and not data.pcs[2] then
+            models[2]:Destroy()
+            models[2],stations[2],targets[2]=nil,nil,nil
+        end
         for i,pc in data.pcs do
             if not stations[i] then install(i) end
             stations[i](pc)

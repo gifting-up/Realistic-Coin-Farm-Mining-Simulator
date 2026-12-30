@@ -22,6 +22,13 @@ local data,status,spawnPosition
 local function tr(ru,en)
     return if lang=="ru" then ru else en
 end
+-- Запоминаем исходные цвета, чтобы при смене темы не создавать интерфейс заново.
+local faces,letters={},{}
+local lightTheme={[ink]=rgb(237,242,248),[tile]=rgb(212,224,237),[white]=ink,
+    [muted]=rgb(67,89,113),[mint]=rgb(0,105,73),[sky]=rgb(12,82,153),[coral]=rgb(165,43,33)}
+local function tone(color)
+    return if data and data.light then lightTheme[color] or color else color
+end
 local function box(parent,kind,x,y,w,h,color)
     local obj=Instance.new(kind)
     obj.Size=UDim2.fromOffset(w,h)
@@ -34,12 +41,14 @@ local function box(parent,kind,x,y,w,h,color)
         edge.CornerRadius=UDim.new(0,10)
         edge.Parent=obj
     end
+    if color==ink or color==tile then faces[obj]=color end
     obj.Parent=parent
     return obj
 end
 local function text(parent,x,y,w,h,size,color,bg)
     local label=box(parent,if bg then "TextButton" else "TextLabel",x,y,w,h,bg)
     label.Text=""
+    if color~=ink then letters[label]=color end
     label.TextColor3=color
     label.Font=Enum.Font.GothamBold
     label.TextWrapped=true
@@ -56,11 +65,12 @@ local guiService=game:GetService("GuiService")
 local screen="menu"
 local app=0
 local selected=1
-local help,confirm=false,false
+local menuTab,confirm,resetToken="home",false,nil
 local lastActionTime=-1
 local colors={coral,mint,sky}
 local function solid(parent,x,y,w,h,c)
     local f=box(parent,"Frame",x,y,w,h,nil)
+    if c==ink or c==tile then faces[f]=c end
     f.BackgroundColor3=c
     f.BackgroundTransparency=0
     return f
@@ -131,6 +141,7 @@ hud.Position=UDim2.new(1,-5,0,3)
 local cash=text(hud,0,0,158,24,17,mint)
 local stock=text(hud,0,23,158,21,14,sky)
 local function outline(label)
+    letters[label]=nil
     label.TextStrokeTransparency=0.25
     label.TextStrokeColor3=rgb(4,13,28)
 end
@@ -162,10 +173,10 @@ local frozen
 local function snapshotRoom(room)
     if frozen then frozen:Destroy(); frozen=nil end
     preview.Visible=false
-    local current=workspace.CurrentCamera
-    if not room or not current then return end
-    camera.CFrame=current.CFrame
-    camera.FieldOfView=current.FieldOfView
+    if not room or not spawnPosition then return end
+    camera.CFrame=CFrame.lookAt(spawnPosition+Vector3.new(2.4,6.45,-4.8),
+        spawnPosition+Vector3.new(-3.3,4.6,-12.1))
+    camera.FieldOfView=51
     frozen=room:Clone()
     if frozen then
         frozen.Parent=preview
@@ -175,20 +186,58 @@ end
 local menu=solid(gui,0,0,0,0,ink)
 menu.Name="SideMenu"
 menu.AnchorPoint=Vector2.new(0,0)
-local menuList=scroll(menu,280,266)
+local menuList=scroll(menu,280,300)
 local menuScale=Instance.new("UIScale",menuList)
-local version=text(menuList,18,6,175,20,11,muted)
-version.Text="ALPHA   v0.4"
-local language=text(menuList,214,3,48,40,14,sky,tile)
-language.Modal=true
-local wordmark=text(menuList,18,27,182,25,15,white)
+local version=text(menuList,18,3,200,20,11,muted)
+version.Text="ALPHA   v0.5"
+local wordmark=text(menuList,18,23,244,27,19,white)
 wordmark.RichText=true
-wordmark.Text='<font color="#ff8879">REALISTIC</font> <font color="#68f4b7">COIN</font> <font color="#72c8ff">FARM</font>'
-local subtitle=text(menuList,18,52,244,20,12,muted)
-local play=text(menuList,18,85,244,44,16,ink,mint)
-local guide=text(menuList,18,135,244,42,15,white,tile)
-local description=text(menuList,18,181,244,62,13,white)
-local save=text(menuList,18,244,244,20,11,muted)
+local subtitle=text(menuList,18,48,244,19,12,muted)
+subtitle.Text="M I N I N G   S I M U L A T O R"
+local play=text(menuList,18,77,244,44,16,ink,mint)
+play.Modal=true
+local newGame=text(menuList,18,126,244,44,15,white,tile)
+local settings=text(menuList,18,175,244,44,15,white,tile)
+local guide=text(menuList,18,224,244,44,15,white,tile)
+local description=text(menuList,18,73,244,95,14,white)
+local save=text(menuList,18,273,244,22,11,muted)
+local function options(parent,x,y,w)
+    local list={}
+    for i,command in {"theme","lang","hints"} do
+        local button=text(parent,x,y+(i-1)*49,w,44,15,white,tile)
+        list[command]=button
+        button.Activated:Connect(function()
+            if not data then return end
+            event:FireServer(if command=="lang" then (if lang=="ru" then "en" else "ru") else command)
+        end)
+    end
+    return list
+end
+local menuOptions=options(menuList,18,77,244)
+local confirmReset=text(menuList,18,175,244,44,15,ink,coral)
+confirmReset.Name="ConfirmNewGame"
+local function renderMenu()
+    local main=menuTab=="home"
+    local canUse=data~=nil
+    wordmark.Text=if data and data.light then '<font color="#ab3835">REALISTIC</font> <font color="#00714f">COIN</font> <font color="#145ba1">FARM</font>'
+        else '<font color="#ff8879">REALISTIC</font> <font color="#68f4b7">COIN</font> <font color="#72c8ff">FARM</font>'
+    play.Visible=main and canUse
+    play.Text=tr("Продолжить","Continue")
+    newGame.Visible=main and canUse
+    newGame.Text=tr("Новая игра","New game")
+    settings.Visible=main and canUse
+    settings.Text=tr("Настройки","Settings")
+    guide.Text=if main then tr("Как играть","How to play") elseif menuTab=="reset" then tr("Отмена","Cancel") else tr("Назад","Back")
+    confirmReset.Visible=menuTab=="reset" and resetToken~=nil
+    confirmReset.Modal=true
+    confirmReset.Text=tr("Сбросить и начать","Reset and start")
+    for _,button in menuOptions do button.Visible=menuTab=="settings" end
+    description.Visible=menuTab=="help" or menuTab=="reset"
+    description.Text=if menuTab=="reset" then tr("Стереть текущую ферму, покупки и монеты? Останутся один ПК, 40 Рб и твои настройки. Отменить сброс нельзя.",
+        "Erase this farm, its purchases and coins? You will start with one PC and 40 Rb. Settings stay. This cannot be undone.")
+        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в «Финансах».\n4. Купи второй ПК в TechShop.",
+        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Finance.\n4. Buy a second PC in TechShop.")
+end
 
 local desktop=box(gui,"Frame",0,0,0,0,nil)
 desktop.Name="Desktop"
@@ -198,7 +247,7 @@ local icons=scroll(desktop,180,300)
 icons.Name="Launcher"
 local shortcuts={}
 local captions={}
-local iconColors={mint,sky,coral,mint}
+local iconColors={mint,sky,coral,mint,sky}
 local function shortcut(i)
     local button=text(icons,0,0,88,72,12,white,ink)
     button.Name="Shortcut"..i
@@ -225,68 +274,101 @@ local function shortcut(i)
         mark(13,17,25,2,c)
         box(icon,"Frame",28,23,18,11,c)
         mark(32,27,4,4)
-    else
+    elseif i==4 then
         mark(10,20,32,22)
         mark(18,10,16,13)
         mark(21,13,10,7,c)
         mark(24,24,4,14,c)
         mark(19,29,14,4,c)
+    else
+        for j,y in {14,25,36} do
+            mark(10,y,32,3)
+            mark(if j==2 then 29 else 16,y-3,6,9)
+        end
     end
     shortcuts[i]=button
     captions[i]=centered(text(button,0,40,88,24,12,white))
     outline(captions[i])
 end
-for i=1,4 do shortcut(i) end
+for i=1,5 do shortcut(i) end
 
 -- Строка заголовка остаётся на экране даже на узком телефоне.
-local window=box(desktop,"Frame",0,0,422,310,ink)
+local window=solid(desktop,0,0,0,0,ink)
 window.Name="Program"
+window.Size=UDim2.new(1,0,1,-46)
 window.Active=true
-window.AnchorPoint=Vector2.new(0.5,0.5)
-window.Position=UDim2.new(0.5,0,0.5,-23)
-local windowScale=Instance.new("UIScale",window)
 local title=text(window,14,2,172,42,18,white)
-local selector=text(window,184,3,135,40,14,sky,tile)
-local minimize=text(window,326,2,42,42,19,white,tile)
+local selector=text(window,0,3,135,40,14,sky,tile)
+local minimize=text(window,0,2,42,42,19,white,tile)
 minimize.Text="—"
-local dismiss=text(window,372,2,44,42,22,white,tile)
+local dismiss=text(window,0,2,44,42,22,white,tile)
 dismiss.Text="×"
-solid(window,0,47,422,1,tile)
-local body=scroll(window,422,253)
-body.Position=UDim2.fromOffset(0,52)
-local pages={}
-for i=1,4 do pages[i]=box(body,"Frame",0,0,418,251,nil) end
-local control,info,wallet,shop=table.unpack(pages)
-local state=text(control,14,1,390,32,18,white)
-local track=box(control,"Frame",14,40,390,8,tile)
-local heat=box(track,"Frame",0,0,1,8,mint)
-local diagnostics=text(control,14,52,390,28,15,sky)
-local power=text(control,14,88,191,46,16,ink,mint)
-local mode=text(control,213,88,191,46,16,white,tile)
-local clean=text(control,14,142,390,44,15,white,tile)
-local tip=text(control,14,193,390,50,14,muted)
-local model=text(info,14,2,390,33,20,sky)
+solid(window,0,47,0,1,tile).Size=UDim2.new(1,0,0,1)
+local body=scroll(window,0,0)
+body.Position=UDim2.fromOffset(0,48)
+body.Size=UDim2.new(1,0,1,-48)
+local content=box(body,"Frame",0,0,404,438,nil)
+local contentScale=Instance.new("UIScale",content)
+local pages,panes={},{}
+for i=1,5 do
+    local page=box(content,"Frame",0,0,0,0,nil)
+    page.Size=UDim2.fromScale(1,1)
+    pages[i]=page
+    panes[i]={box(page,"Frame",0,0,404,210,nil),box(page,"Frame",0,0,404,210,nil)}
+end
 local function row(parent,y)
-    local key=text(parent,14,y,163,26,14,muted)
-    local value=text(parent,182,y,222,26,15,white)
+    local key=text(parent,10,y,158,27,14,muted)
+    local value=text(parent,170,y,224,27,15,white)
     value.TextXAlignment=Enum.TextXAlignment.Right
     return {key=key,value=value}
 end
-local parts={}
-for i=1,6 do parts[i]=row(info,34+27*(i-1)) end
-local telemetry=text(info,14,202,390,36,14,mint)
-local funds=text(wallet,14,2,390,30,18,mint)
-local grossRow=row(wallet,37)
-local costRow=row(wallet,64)
-local netRow=row(wallet,91)
-local tariff=text(wallet,14,121,390,30,14,sky)
-local sell=text(wallet,14,155,390,46,16,ink,mint)
-local explanation=text(wallet,14,205,390,37,13,muted)
-local shopTitle=text(shop,14,0,390,31,18,sky)
-local details=text(shop,14,33,390,66,15,white)
-local offer=text(shop,14,103,390,44,15,white)
-local buy=text(shop,14,152,390,46,16,ink,mint)
-local purchaseTip=text(shop,14,202,390,46,14,muted)
+local function section(parent)
+    local label=text(parent,10,0,384,32,19,sky)
+    solid(parent,10,35,384,1,tile)
+    return label
+end
+local function rows(parent,n)
+    local list={}
+    for i=1,n do list[i]=row(parent,41+27*(i-1)) end
+    return list
+end
+local control,actions=table.unpack(panes[1])
+local state=section(control)
+local track=box(control,"Frame",10,59,384,8,tile)
+local heat=box(track,"Frame",0,0,1,8,mint)
+local diagnostics=text(control,10,77,384,37,16,sky)
+local tip=text(control,10,126,384,58,15,muted)
+local controlTitle=section(actions)
+local power=text(actions,10,49,384,46,16,ink,mint)
+local mode=text(actions,10,103,384,46,16,white,tile)
+local clean=text(actions,10,157,384,46,15,white,tile)
+local model=section(panes[2][1])
+local parts=rows(panes[2][1],6)
+local workTitle=section(panes[2][2])
+local telemetry=rows(panes[2][2],4)
+local forecast,billing=table.unpack(panes[3])
+local funds=section(forecast)
+local ledger=rows(forecast,6)
+local forecastTitle=section(billing)
+local rates=rows(billing,3)
+local tariff=text(billing,10,125,384,30,14,sky)
+local sell=text(billing,10,157,384,46,16,ink,mint)
+local shopTitle=section(panes[4][1])
+local specs=rows(panes[4][1],6)
+local shopInfo=section(panes[4][2])
+local shopSpeed=row(panes[4][2],42)
+local details=text(panes[4][2],10,69,384,30,14,white)
+local offer=text(panes[4][2],10,103,384,47,15,muted)
+local buy=text(panes[4][2],10,157,384,46,16,ink,mint)
+local emptyShop=box(pages[4],"Frame",0,0,404,210,nil)
+emptyShop.Name="NoOffers"
+local emptyTitle=section(emptyShop)
+local emptyNote=text(emptyShop,10,47,384,64,16,muted)
+local manage=text(emptyShop,10,130,384,48,16,ink,mint)
+local settingTitle=section(panes[5][1])
+local appOptions=options(panes[5][1],10,49,384)
+local aboutTitle=section(panes[5][2])
+local about=text(panes[5][2],10,45,384,100,15,muted)
 
 local minimized=0
 local startOpen=false
@@ -301,7 +383,7 @@ local startList=scroll(startMenu,202,224)
 local header=text(startList,12,4,180,36,14,sky)
 local launches={}
 local entries={}
-for i=1,4 do
+for i=1,5 do
     local b=text(startList,8,42+44*(i-1),184,41,14,white,tile)
     entries[i]=text(b,18,0,158,41,14,white)
     solid(b,6,9,3,23,iconColors[i])
@@ -319,83 +401,182 @@ local taskButton=text(bar,96,2,115,42,13,white,tile)
 taskButton.Name="RunningApp"
 local activeLine=solid(taskButton,8,39,0,2,mint)
 activeLine.Size=UDim2.new(1,-16,0,2)
-local stationName=text(bar,0,0,140,46,13,muted)
-stationName.Position=UDim2.new(1,-293,0,0)
 local osPause=text(bar,0,2,69,42,13,white,tile)
 osPause.Position=UDim2.new(1,-149,0,2)
 local close=text(bar,0,2,72,42,13,white,tile)
 close.Position=UDim2.new(1,-76,0,2)
 
 local function fitOverlay()
-    -- На коротком экране открытая программа занимает верхний угол.
-    local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
-    icons.Visible=app==0 or (w>=720 and h>=340)
-    local roomForFunds=w>=850 or h>=510
-    hud.Visible=screen=="walk" or (type(screen)=="number" and (app==0 or roomForFunds))
+    local onDesktop=type(screen)=="number" and app==0
+    icons.Visible=onDesktop
+    hud.Visible=screen=="walk" or onDesktop
+    wall.Visible=onDesktop
+    matte.Visible=not onDesktop and screen~="walk"
 end
 local function resize()
     fitOverlay()
     local size=gui.AbsoluteSize
     local w,h=math.max(size.X,240),math.max(size.Y,170)
     local stacked=w<480 and h>=420
-    local mw=if stacked then math.min(320,w) else math.min(306,math.max(210,w*0.46),w)
-    local mh=if stacked then math.min(320,h*0.62) else h
-    local f=math.min(mw/280,math.clamp(mh/266,0.84,1.08))
+    local mw=if stacked then w else math.min(324,math.max(210,w*0.46),w)
+    local mh=if stacked then math.min(345,h*0.66) else h
+    local f=math.min(mw/280,math.clamp(mh/300,0.84,1.1))
     menu.Size=UDim2.fromOffset(mw,mh)
-    menu.Position=UDim2.fromOffset(0,if stacked and screen=="pause" then h-mh else 0)
+    menu.Position=UDim2.fromOffset(0,if stacked then h-mh else 0)
     menuScale.Scale=f
-    menuList.Size=UDim2.fromOffset(280,math.min(266,mh/f))
-    menuList.Position=UDim2.fromOffset((mw-280*f)/2,math.max(0,(mh-266*f)/2))
-    local pw=if stacked then w else w-mw
-    local ph=if stacked then h-mh else h
-    local ratio=math.clamp(w/h,1.1,2.1)
-    local width=math.min(pw*0.84,ph*ratio*0.72,760)
-    preview.Size=UDim2.fromOffset(width,width/ratio)
+    menuList.Size=UDim2.fromOffset(280,math.min(300,mh/f))
+    menuList.Position=UDim2.fromOffset((mw-280*f)/2,math.max(0,(mh-300*f)/2))
+    local pw,ph=if stacked then w else w-mw,if stacked then h-mh else h
+    local width=math.min(pw*0.91,ph*1.52,870)
+    preview.Size=UDim2.fromOffset(width,width/1.76)
     preview.Position=UDim2.fromOffset(w-pw/2,ph/2)
-    local rows=math.clamp(math.floor((h-52)/72),1,4)
-    local count=if screen==2 then 2 else 4
-    local columns=math.min(math.ceil(count/rows),math.floor((w-10)/88))
+    local count=if screen==2 then 3 else 5
+    local columns=math.min(math.ceil(count/math.max(1,math.floor((h-52)/72))),math.floor((w-10)/88))
     icons.Position=UDim2.fromOffset(6,4)
     icons.Size=UDim2.fromOffset(88*columns+4,h-52)
     icons.CanvasSize=UDim2.fromOffset(0,math.ceil(count/columns)*72)
     for i,button in shortcuts do
-        button.Position=UDim2.fromOffset(((i-1)%columns)*88,math.floor((i-1)/columns)*72)
+        local n=if screen==2 and i==5 then 2 else i-1
+        button.Position=UDim2.fromOffset(n%columns*88,math.floor(n/columns)*72)
+        launches[i].Position=UDim2.fromOffset(8,42+44*n)
     end
-    local z=math.clamp((w-12)/422,0.54,math.clamp((h-58)/310,0.9,1.2))
-    windowScale.Scale=z
-    local height=math.min(310,(h-58)/z)
-    window.Size=UDim2.fromOffset(422,height)
-    body.Size=UDim2.fromOffset(422,height-56)
+    -- У приложений общий полноэкранный фон. Столбцы перестраиваются на телефоне.
+    local wide=w>=680 or (h<415 and w>=612)
+    local onePane=app==4 and data and #data.pcs==2
+    local span=if wide and not onePane then 830 else 404
+    local tall=if wide or onePane then 210 else 436
+    local z=math.min((w-18)/span,math.clamp((h-106)/tall,0.85,1.34))
+    contentScale.Scale=z
+    content.Size=UDim2.fromOffset(span,tall)
+    content.Position=UDim2.fromOffset((w-span*z)/2,math.max(6,(h-94-tall*z)/2))
+    for _,pair in panes do
+        pair[2].Position=if wide then UDim2.fromOffset(426,0) else UDim2.fromOffset(0,226)
+    end
+    body.CanvasSize=UDim2.fromOffset(0,tall*z+12)
+    dismiss.Position=UDim2.fromOffset(w-49,2)
+    minimize.Position=UDim2.fromOffset(w-95,2)
+    local switchWidth=if w<390 then 82 else 128
+    selector.Size=UDim2.fromOffset(switchWidth,40)
+    selector.Position=UDim2.fromOffset(w-102-switchWidth,3)
+    title.Size=UDim2.fromOffset(math.max(40,w-122-(if selector.Visible then switchWidth else 0)),42)
     startLabel.Visible=w>=345
     local startWidth=if startLabel.Visible then 87 else 44
     start.Size=UDim2.fromOffset(startWidth,42)
     taskButton.Position=UDim2.fromOffset(startWidth+9,2)
     taskButton.Size=UDim2.fromOffset(math.min(115,w-startWidth-162),42)
-    stationName.Visible=w>=522
-    local listHeight=math.min(h-58,if screen==2 then 134 else 224)
+    local listHeight=math.min(h-58,44+44*count)
     startMenu.Size=UDim2.fromOffset(202,listHeight)
     startList.Size=UDim2.fromScale(1,1)
-    startList.CanvasSize=UDim2.fromOffset(0,if screen==2 then 134 else 224)
+    startList.CanvasSize=UDim2.fromOffset(0,44+44*count)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-local priorCameraType,priorView
+local priorView
 local function pauseCamera(paused)
-    local camera=workspace.CurrentCamera
-    if not camera then return end
-    if paused and not priorCameraType then
-        priorCameraType=camera.CameraType
-        camera.CameraType=Enum.CameraType.Scriptable
-        if screen=="menu" and spawnPosition then
-            -- Начальный ракурс оставляет ПК 01 справа от меню.
-            priorView=camera.CFrame
-            camera.CFrame=CFrame.lookAt(spawnPosition+Vector3.new(0,6,-6),
-                spawnPosition+Vector3.new(-7.6,4.5,-13))
-        end
-    elseif not paused and priorCameraType then
-        if priorView then camera.CFrame=priorView; priorView=nil end
-        camera.CameraType=priorCameraType
-        priorCameraType=nil
+    local current=workspace.CurrentCamera
+    if not current then return end
+    if paused then
+        if not priorView then priorView=current.CFrame end
+        current.CameraType=Enum.CameraType.Scriptable
+    elseif priorView then
+        current.CFrame=priorView
+        priorView=nil
+        current.CameraType=Enum.CameraType.Custom
     end
+end
+
+-- Последняя проверка после штатного модуля камеры. Ограничиваем луч от персонажа,
+-- чтобы при вращении не заглядывать через пол, стены или потолок.
+player.CameraMaxZoomDistance=10.5
+game:GetService("RunService"):BindToRenderStep("WorkshopBounds",Enum.RenderPriority.Camera.Value+1,function()
+    if screen~="walk" or not spawnPosition then return end
+    local current=workspace.CurrentCamera
+    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root or not current then return end
+    local pos=current.CFrame.Position-spawnPosition
+    if math.abs(pos.X)<=15.06 and pos.Y>=0.58 and pos.Y<=12.95 and pos.Z>=-14.54 and pos.Z<=9.02 then return end
+    local focus=root.Position-spawnPosition
+    local origin=Vector3.new(math.clamp(focus.X,-14.9,14.9),math.clamp(focus.Y+1.4,1,12.7),math.clamp(focus.Z,-14.4,8.9))
+    local delta=pos-origin
+    local t=1
+    local function limit(start,d,low,high)
+        if d>0 then t=math.min(t,(high-start)/d)
+        elseif d<0 then t=math.min(t,(low-start)/d) end
+    end
+    limit(origin.X,delta.X,-15.06,15.06)
+    limit(origin.Y,delta.Y,0.58,12.95)
+    limit(origin.Z,delta.Z,-14.54,9.02)
+    local newPosition=spawnPosition+origin+delta*t
+    current.CFrame=current.CFrame+(newPosition-current.CFrame.Position)
+end)
+
+local activeTheme
+local function applyTheme()
+    if activeTheme==data.light then return end
+    activeTheme=data.light
+    for obj,original in faces do obj.BackgroundColor3=tone(original) end
+    for obj,original in letters do obj.TextColor3=tone(original) end
+    save.TextColor3=tone(muted)
+end
+local function fill(list,keys,values)
+    for i,entry in list do
+        entry.key.Text=keys[i]
+        entry.value.Text=values[i]
+    end
+end
+local function equipment(list,spec)
+    fill(list,{tr("Процессор","CPU"),tr("Видеокарта","GPU"),tr("Память","Memory"),tr("Накопитель","Storage"),tr("Блок питания","PSU"),tr("Эко / Турбо","Eco / Turbo")},
+        {spec.cpu,spec.gpu,spec.ram,spec.disk,spec.psu,spec.eco.." / "..spec.turbo.." W"})
+end
+local function formatMoney(amt)
+    return string.format("%.2f %s",amt/600,tr("Рб","Rb"))
+end
+local function renderShop()
+    local owned=#data.pcs==2
+    for _,pane in panes[4] do pane.Visible=not owned end
+    emptyShop.Visible=owned
+    if owned then
+        confirm=false
+        emptyTitle.Text=tr("Оба места заняты","Both stations installed")
+        emptyNote.Text=if data.held>0 then tr("В резерве до продажи ISK   •   ","Reserved until next sale   •   ")..formatMoney(data.held)
+            else tr("Второй компьютер готов к работе.","Your second PC is ready.")
+        manage.Text=tr("Управлять ПК 02","Manage PC 02")
+        return
+    end
+    local available=Farm.available(data)
+    local price=Farm.price*600
+    local affordable=available>=price
+    if not affordable then confirm=false end
+    local spec=Farm.specs[2]
+    shopTitle.Text=spec.model
+    equipment(specs,spec)
+    shopInfo.Text=if data.reserve then tr("Оплачено","Paid") else tr("Комплект   •   ","Bundle   •   ")..formatMoney(price)
+    shopSpeed.key.Text=tr("Добыча","Output")
+    shopSpeed.value.Text=string.format(tr("%g – %g ISK/мин","%g – %g ISK/min"),spec.ecoRate,spec.turboRate)
+    details.Text=tr("Стол, кресло, монитор, клавиатура и мышь","Desk, chair, monitor, keyboard and mouse")
+    offer.Text=if data.reserve then tr("Установка без повторной оплаты.","No extra charge to install.")
+        elseif confirm then tr("Сумма уйдёт в резерв. Списание при следующей продаже ISK.","Funds will be reserved now and deducted when you next sell ISK.")
+        elseif affordable then tr("После резерва доступно ","After reservation  ")..formatMoney(available-price)
+        else tr("Для покупки не хватает ","Still needed  ")..formatMoney(math.ceil((price-available)/6)*6)
+    buy.Text=if data.reserve then tr("Установить ПК 02 бесплатно","Install PC 02 for free")
+        elseif confirm then tr("Подтвердить резерв ","Confirm reservation  ")..formatMoney(price)
+        elseif affordable then tr("Купить ПК 02","Buy PC 02")
+        else tr("Открыть финансы","Open Finance")
+end
+local function renderFinance()
+    local gross,cost=Farm.forecast(data)
+    local rate=tr(" Рб/мин"," Rb/min")
+    funds.Text=tr("Баланс   •   ","Balance   •   ")..formatMoney(data.cash)
+    fill(ledger,{tr("Накоплено","Mined"),tr("Продажа","Coin value"),tr("Электричество","Power bill"),tr("Резерв покупки","Reserved"),tr("Доступно","Available"),tr("После продажи","After sale")},
+        {stock.Text,formatMoney(data.stock*Farm.coin*5),formatMoney(data.due),formatMoney(data.held),formatMoney(Farm.available(data)),formatMoney(data.cash+Farm.settlement(data))})
+    ledger[6].value.TextColor3=tone(if Farm.settlement(data)<0 then coral else mint)
+    forecastTitle.Text=tr("Прогноз фермы","Farm forecast")
+    fill(rates,{tr("Добыча","Mining value"),tr("Расходы","Power cost"),tr("Прибыль","Net profit")},
+        {string.format("%.2f",gross)..rate,string.format("%.2f",cost)..rate,string.format("%+.2f",gross-cost)..rate})
+    rates[3].value.TextColor3=tone(if gross<cost then coral else mint)
+    tariff.Text=string.format(tr("Тариф  %d Рб/кВт·ч   /   смена через %d с","Tariff  %d Rb/kWh   /   changes in %d s"),Farm.tariff(data),Farm.remaining(data))
+    sell.Interactable=data.stock>0
+    sell.BackgroundColor3=if sell.Interactable then mint else muted
+    sell.Text=if sell.Interactable then tr("Продать все ISK","Sell all ISK") else tr("Нет монет для продажи","No coins to sell")
 end
 
 local lastScreen=nil
@@ -404,37 +585,34 @@ local function update()
     local paused=screen=="pause"
     local walking=screen=="walk"
     local onPC=type(screen)=="number"
+    local atMenu=paused or screen=="menu"
     if lastScreen~=screen then
         prompts.Enabled=walking
         guiService.TouchControlsEnabled=walking
-        backdrop.Enabled=onPC or paused
-        wall.Visible=onPC
-        matte.Visible=paused
+        backdrop.Enabled=not walking
         desktop.Visible=onPC
         pause.Visible=walking
         hint.Visible=walking
-        menu.Visible=not walking and not onPC
-        snapshotRoom(if paused then roomModel else nil)
+        menu.Visible=atMenu
+        snapshotRoom(if atMenu then roomModel else nil)
         lastScreen=screen
         resize()
+    elseif atMenu and not frozen and roomModel then
+        snapshotRoom(roomModel)
     end
-    pauseCamera(paused or onPC or (screen=="menu" and spawnPosition~=nil))
-    language.Text=if lang=="ru" then "EN" else "RU"
-    play.Visible=data~=nil
-    subtitle.Text=if paused then tr("ПАУЗА","PAUSED") else "M I N I N G   S I M U L A T O R"
-    play.Text=if paused then tr("Продолжить","Resume") else tr("Войти в мастерскую","Enter workshop")
-    guide.Text=if help then tr("Назад","Back") else tr("Как играть","How to play")
-    description.Text=if help then tr("1. ПК 01 → FarmOS → Управление\n2. Запусти добычу и продай ISK в кошельке.\n3. Купи ПК 02 в TechShop.",
-        "1. PC 01 → FarmOS → Controls\n2. Start mining and sell ISK in Wallet.\n3. Buy PC 02 in TechShop.")
-        elseif paused then tr("Добыча и расходы остановлены.","Mining and power charges are paused.")
-        else tr("Цюриз   /   Мастерская","Tsyuriz   /   Workshop")
+    pauseCamera(not walking and data~=nil)
+    renderMenu()
     if not data then save.Text=tr("Загрузка…","Loading…"); return end
+    applyTheme()
+    for _,opts in {menuOptions,appOptions} do
+        opts.theme.Text=if data.light then tr("Тема   •   Светлая","Theme   •   Light") else tr("Тема   •   Тёмная","Theme   •   Dark")
+        opts.lang.Text=tr("Язык   •   Русский","Language   •   English")
+        opts.hints.Text=if data.hints then tr("Подсказки   •   Вкл.","Hints   •   On") else tr("Подсказки   •   Выкл.","Hints   •   Off")
+    end
     save.Text=if status=="demo" then tr("Без сохранения","Practice • no saving") elseif status=="warning" then tr("Ошибка записи","Save failed") else tr("Автосохранение включено","Autosave enabled")
-    save.TextColor3=if status=="saved" then muted else coral
-    local unit=tr("Рб","Rb")
-    local balance=data.cash/600
-    cash.Text=string.format("%.2f %s",balance,unit)
-    cash.TextColor3=if balance<0 then coral else mint
+    save.TextColor3=tone(if status=="saved" then muted else coral)
+    cash.Text=formatMoney(data.cash)
+    cash.TextColor3=if data.cash<0 then coral else mint
     stock.Text=string.format("%.2f ISK",data.stock/120)
     pause.Text=tr("Ⅱ  Пауза","Ⅱ  Pause")
     local alert=nil
@@ -444,8 +622,9 @@ local function update()
     hint.TextColor3=if alert or status=="warning" then coral else white
     hint.Text=if status=="warning" then save.Text
         elseif alert then tr("Проверь охлаждение ПК 0","Check cooling on PC 0")..alert
+        elseif not data.hints then ""
         elseif data.reserve then tr("ПК 01 → TechShop → Установить","PC 01 → TechShop → Install")
-        elseif not data.sold and not data.pcs[1].on then tr("Подойди к ПК 01 → FarmOS","Go to PC 01 → FarmOS")
+        elseif not data.sold and not data.pcs[1].on then tr("Подойди к монитору","Go to the monitor")
         else ""
     if not onPC then return end
     local main=screen==1
@@ -453,13 +632,12 @@ local function update()
     startLabel.Text=tr("Пуск","Start")
     startMenu.Visible=startOpen
     dismissStart.Visible=startOpen
-    header.Text=if main then tr("ПК 01  •  Главный","PC 01  •  Main") else tr("ПК 02  •  Узел","PC 02  •  Node")
-    stationName.Text=header.Text
+    header.Text="FarmOS"
     osPause.Text=tr("Пауза","Pause")
     close.Text=tr("Выйти","Exit")
-    local names={tr("Управление","Controls"),tr("Параметры","Specs"),tr("Кошелёк","Wallet"),"TechShop"}
+    local names={tr("Управление","Controls"),tr("Параметры","Specs"),tr("Финансы","Finance"),"TechShop",tr("Настройки","Settings")}
     for i,button in shortcuts do
-        button.Visible=main or i<=2
+        button.Visible=main or i<=2 or i==5
         captions[i].Text=names[i]
         launches[i].Visible=button.Visible
         entries[i].Text=names[i]
@@ -473,43 +651,26 @@ local function update()
     window.Visible=app~=0
     if app==0 then return end
     title.Text=names[app]
-    title.TextColor3=iconColors[app]
+    title.TextColor3=tone(iconColors[app])
     selector.Visible=app<=2 and main and #data.pcs==2
     selector.Text=if selected==1 then tr("ПК 01 → ПК 02","PC 01 → PC 02") else tr("ПК 02 → ПК 01","PC 02 → PC 01")
-    if app==4 then
-        local owned=#data.pcs==2
-        local affordable=data.cash>=Farm.price*600
-        local reserved=data.reserve~=nil
-        if not affordable or owned then confirm=false end
-        local offerSpec=Farm.specs[2]
-        local price=Farm.price.." "..unit
-        shopTitle.Text=tr("ПК 02   /   ","PC 02   /   ")..offerSpec.model.."   •   "..price
-        details.Text=string.format("%s    /    %s\n%s RAM    /    %s\n%g – %g ISK/%s    /    %d – %d W",
-            offerSpec.cpu,offerSpec.gpu,offerSpec.ram,offerSpec.disk,offerSpec.ecoRate,offerSpec.turboRate,
-            tr("мин","min"),offerSpec.eco,offerSpec.turbo)
-        offer.Text=if owned then tr("Оба рабочих места заняты.","Both stations installed.")
-            elseif reserved then tr("Покупка сохранена. Повторная оплата не нужна.","Previously purchased. No extra charge.")
-            elseif affordable then tr("После покупки останется ","After purchase  ")..string.format("%.2f %s",balance-Farm.price,unit)
-            else tr("Для покупки не хватает ","Still needed  ")..string.format("%.2f %s",math.ceil((Farm.price*600-data.cash)/6)/100,unit)
-        buy.BackgroundColor3=if owned then sky elseif affordable or reserved then mint else muted
-        buy.Text=if owned then tr("Управлять ПК 02","Manage PC 02")
-            elseif reserved then tr("Установить ПК 02 бесплатно","Install PC 02 for free")
-            elseif confirm then tr("Подтвердить списание ","Confirm purchase • ")..price
-            elseif affordable then tr("Купить ПК 02","Buy PC 02")
-            else tr("Открыть кошелёк","Open Wallet")
-        purchaseTip.Text=if owned then tr("Управление доступно с обоих ПК.","Use either monitor to manage PC 02.")
-            elseif not affordable and not reserved then tr("Продай ISK в кошельке, чтобы пополнить баланс.","Sell ISK in Wallet to increase your balance.")
-            else tr("В комплекте стол, монитор, клавиатура и мышь.","Includes desk, monitor, keyboard and mouse.")
+    if app==4 then renderShop(); return end
+    if app==3 then renderFinance(); return end
+    if app==5 then
+        settingTitle.Text=tr("Интерфейс","Interface")
+        aboutTitle.Text="FarmOS"
+        about.Text=tr("Настройки общие для всех твоих ПК и сохраняются после выхода.","Your settings apply to all your computers and persist between sessions.")
         return
     end
     local spec=Farm.specs[selected]
     local watts=Farm.watts(pc,selected)
     local cooling=pc.trip and pc.heat>=70
     local label=if pc.on then tr("Работает","Running") elseif pc.trip then tr("Перегрев","Overheated") else tr("Выключен","Offline")
-    state.Text=tr("ПК ","PC ").."0"..selected.."   •   "..string.format("%s    /    %d °C    /    %d W",label,pc.heat,watts)
+    controlTitle.Text=tr("Питание и уход","Power and maintenance")
+    state.Text=string.format("%s    /    %d °C    /    %d W",label,pc.heat,watts)
     heat.Size=UDim2.fromScale(pc.heat/100,1)
     heat.BackgroundColor3=if pc.heat>=80 then coral else mint
-    diagnostics.TextColor3=if pc.dirty then coral else sky
+    diagnostics.TextColor3=tone(if pc.dirty then coral else sky)
     diagnostics.Text=string.format("%g ISK/%s   •   ",Farm.output(pc,selected),tr("мин","min"))..
         (if pc.dirty then tr("Фильтр забит","Clogged filter") else tr("Охлаждение в норме","Cooling normal"))
     power.Text=if pc.on then tr("Выключить","Shut down") elseif cooling then tr("Охлаждение…","Cooling…") else tr("Запустить","Start")
@@ -518,37 +679,18 @@ local function update()
     mode.Text=if pc.turbo then tr("Турбо → Эко","Turbo → Eco") else tr("Эко → Турбо","Eco → Turbo")
     clean.Text=if pc.dirty then tr("Очистить фильтр","Clean filter") else tr("Фильтр чист","Filter clean")
     clean.Interactable=pc.dirty and not pc.on
-    clean.TextColor3=if clean.Interactable then mint else muted
+    clean.TextColor3=tone(if clean.Interactable then mint else muted)
     tip.Text=if pc.dirty and pc.on then tr("Перед чисткой выключи питание.","Shut down before cleaning.")
         elseif pc.dirty then tr("Теперь очисти фильтр.","Clean the filter now.")
         elseif cooling then tr("Дождись температуры ниже 70 °C.","Wait until below 70 °C.")
         elseif not pc.on then tr("Запусти добычу ISK.","Start mining ISK.")
         elseif Farm.tariff(data)==Farm.peakTariff then tr("Высокий тариф. Эко выгоднее.","Peak tariff. Eco is more profitable.")
-        else tr("Продажа ISK  •  ПК 01 → Кошелёк","Sell ISK  •  PC 01 → Wallet")
-    model.Text=spec.model.."   •   PC 0"..selected
-    local keys={tr("Процессор","CPU"),tr("Видеокарта","GPU"),tr("Память","Memory"),tr("Накопитель","Storage"),tr("Блок питания","PSU"),tr("Эко / Турбо","Eco / Turbo")}
-    local values={spec.cpu,spec.gpu,spec.ram,spec.disk,spec.psu,spec.eco.." / "..spec.turbo.." W"}
-    for i,entry in parts do
-        entry.key.Text=keys[i]
-        entry.value.Text=values[i]
-    end
-    telemetry.Text=string.format(tr("%d °C    •    %d W    •    Фильтр  %d с","%d °C    •    %d W    •    Filter  %d s"),pc.heat,watts,pc.age)
-    local gross,cost=Farm.forecast(data)
-    local rate=" "..unit..tr("/мин","/min")
-    funds.Text=cash.Text.."     /     "..stock.Text
-    grossRow.key.Text=tr("Добыча","Mining value")
-    grossRow.value.Text=string.format("%.2f",gross)..rate
-    costRow.key.Text=tr("Электричество","Power cost")
-    costRow.value.Text=string.format("%.2f",cost)..rate
-    netRow.key.Text=tr("Прибыль фермы","Net profit")
-    netRow.value.Text=string.format("%+.2f",gross-cost)..rate
-    netRow.value.TextColor3=if gross<cost then coral else mint
-    tariff.Text=string.format(tr("Тариф  %d Рб/кВт·ч   /   смена через %d с","Tariff  %d Rb/kWh   /   changes in %d s"),Farm.tariff(data),Farm.remaining(data))
-    sell.Text=string.format(tr("Продать всё   •   %.2f Рб","Sell all   •   %.2f Rb"),data.stock/120*Farm.coin)
-    sell.Interactable=data.stock>0
-    sell.BackgroundColor3=if sell.Interactable then mint else muted
-    if not sell.Interactable then sell.Text=tr("Нет монет для продажи","No coins to sell") end
-    explanation.Text=string.format(tr("1 ISK = %d Рб. Деньги поступают при продаже.","1 ISK = %d Rb. Sell coins to receive cash."),Farm.coin)
+        elseif data.hints then tr("Продажа ISK  •  Финансы","Sell ISK  •  Finance") else ""
+    model.Text=spec.model
+    equipment(parts,spec)
+    workTitle.Text=tr("Состояние","Live readings")
+    fill(telemetry,{tr("Температура","Temperature"),tr("Потребление","Power draw"),tr("Добыча","Output"),tr("Работа фильтра","Filter runtime")},
+        {pc.heat.." °C",watts.." W",string.format("%g ISK/%s",Farm.output(pc,selected),tr("мин","min")),pc.age..tr(" с"," s")})
 end
 local function navigate(id)
     app=id
@@ -558,10 +700,29 @@ local function navigate(id)
     lastActionTime=-1
     body.CanvasPosition=Vector2.zero
     update()
+    resize()
 end
-guide.Activated:Connect(function() help=not help; update() end)
-language.Activated:Connect(function()
-    if data then event:FireServer(if lang=="ru" then "en" else "ru") end
+guide.Activated:Connect(function()
+    if menuTab=="reset" then
+        resetToken=nil
+        event:FireServer("cancel")
+    end
+    menuTab=if menuTab=="home" then "help" else "home"
+    update()
+end)
+settings.Activated:Connect(function() menuTab="settings"; update() end)
+newGame.Activated:Connect(function()
+    if data and menuTab=="home" then event:FireServer("askReset") end
+end)
+confirmReset.Activated:Connect(function()
+    if menuTab~="reset" or not resetToken then return end
+    local token=resetToken
+    resetToken=nil
+    confirmReset.Visible=false
+    event:FireServer("newGame",token)
+end)
+manage.Activated:Connect(function()
+    if screen==1 and data.pcs[2] then selected=2; navigate(1) end
 end)
 play.Activated:Connect(function()
     event:FireServer(if screen=="pause" then "resume" else "begin")
@@ -588,9 +749,12 @@ end
 minimize.Activated:Connect(toggleWindow)
 taskButton.Activated:Connect(toggleWindow)
 local function togglePause()
-    if not data or screen=="menu" then return end
+    if not data or screen=="menu" or menuTab~="home" or guiService.MenuIsOpen then return end
     event:FireServer(if screen=="pause" then "resume" else "pause")
 end
+guiService.MenuOpened:Connect(function()
+    if screen=="walk" or type(screen)=="number" then event:FireServer("pause") end
+end)
 pause.Activated:Connect(togglePause)
 osPause.Activated:Connect(togglePause)
 input.InputBegan:Connect(function(key,used)
@@ -616,12 +780,10 @@ for button,command in {[power]="power",[mode]="mode",[clean]="clean",[sell]="sel
 end
 buy.Activated:Connect(function()
     if screen~=1 or app~=4 then return end
-    if data.pcs[2] then
-        selected=2
-        navigate(1)
-    elseif data.reserve then
+    if data.pcs[2] then return end
+    if data.reserve then
         event:FireServer("install")
-    elseif data.cash<Farm.price*600 then
+    elseif Farm.available(data)<Farm.price*600 then
         navigate(3)
     elseif confirm then
         confirm=false
@@ -631,7 +793,7 @@ buy.Activated:Connect(function()
     end
     update()
 end)
-event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,room)
+event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,room,token)
     if screen~=nextScreen then
         lastActionTime=-1
         local resuming=screen=="pause" and type(nextScreen)=="number"
@@ -641,12 +803,25 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,room)
             body.CanvasPosition=Vector2.zero
             icons.CanvasPosition=Vector2.zero
         end
-        help,confirm,startOpen=false,false,false
+        menuTab,confirm,startOpen="home",false,false
         menuList.CanvasPosition=Vector2.zero
     end
+    local changed=data and #data.pcs~=#snapshot.pcs
     data,status,screen,spawnPosition,roomModel=snapshot,storage,nextScreen,spawn,room
+    resetToken=token
+    if token then menuTab="reset" elseif menuTab=="reset" then menuTab="home" end
+    if changed then
+        body.CanvasPosition=Vector2.zero
+        resize()
+    end
     if snapshot.lang~="" then lang=snapshot.lang end
     update()
 end)
 update()
 while not data do event:FireServer("ready"); task.wait(1) end
+-- На медленном соединении RemoteEvent может прийти до модели мастерской.
+for _=1,5 do
+    if frozen or (screen~="menu" and screen~="pause") then break end
+    task.wait(1)
+    if not frozen and (screen=="menu" or screen=="pause") then event:FireServer("ready") end
+end
