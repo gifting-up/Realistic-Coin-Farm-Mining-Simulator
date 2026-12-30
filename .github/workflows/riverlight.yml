@@ -37,9 +37,9 @@ jobs:
             exit
           fi
           echo 'Checking Place creator'
-          creator=$(request "$base/assets/100637100693673" | jq -ce '
-            select(.assetType=="Place" and .path=="assets/100637100693673") | .creationContext.creator |
-            if (.userId|tonumber?)>0 then {userId:.userId} elif (.groupId|tonumber?)>0 then {groupId:.groupId} else empty end')
+          creator=$(curl -fsS --max-time 25 'https://games.roblox.com/v1/games?universeIds=10468394931' | jq -ce '
+            .data[] | select(.id==10468394931 and .rootPlaceId==100637100693673) | .creator | select(.id>0) |
+            if .type=="User" then {userId:.id} elif .type=="Group" then {groupId:.id} else empty end')
           payload=$(jq -cn --argjson creator "$creator" '{assetType:"Audio", displayName:"CoinFarm Riverlight",description:"Original instrumental loop for the workshop in Tsyuriz.",creationContext:{creator:$creator,expectedPrice:0}}')
           echo 'Submitting original music'
           op=$(request "$base/assets" --form-string "request=$payload" --form 'fileContent=@audio/Riverlight.mp3;type=audio/mpeg' | jq -er '.path')
