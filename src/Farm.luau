@@ -11,25 +11,46 @@ end
 
 function Farm.new()
     return {cash=24000, stock=0, seconds=0, sold=false, repaired=false,
-        lang="", pcs={machine()}}
+        lang="", pcs={machine()}, layout=3, reserve=nil :: typeof(machine())?}
 end
 export type State = typeof(Farm.new())
 
--- Проверка данных до первой записи загруженной компании.
+-- Старый второй ПК принадлежит игроку. Храним его целиком до бесплатной установки.
+local function validMachine(pc: any): boolean
+    if type(pc)~="table" then return false end
+    for key,default in machine() do
+        if type(pc[key])~=type(default) then return false end
+    end
+    return pc.heat>=25 and pc.heat<=90 and pc.age>=0
+end
+
 function Farm.valid(value: any): boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() do
-        if type(value[key])~=type(default) then return false end
+        if key~="layout" and type(value[key])~=type(default) then return false end
     end
+    if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
     for i=1,#value.pcs do
-        local pc=value.pcs[i]
-        if type(pc)~="table" then return false end
-        for key,default in machine() do
-            if type(pc[key])~=type(default) then return false end
-        end
-        if pc.heat<25 or pc.heat>90 or pc.age<0 then return false end
+        if not validMachine(value.pcs[i]) then return false end
     end
+    return value.reserve==nil or (#value.pcs==1 and validMachine(value.reserve))
+end
+
+function Farm.load(value: any): State?
+    if not Farm.valid(value) then return nil end
+    if value.layout==nil then
+        if #value.pcs==2 then value.reserve=table.remove(value.pcs,2) end
+        value.layout=3
+    end
+    return value
+end
+
+function Farm.install(s: State): boolean
+    local reserved=s.reserve
+    if not reserved or #s.pcs~=1 then return false end
+    s.reserve=nil
+    table.insert(s.pcs,reserved)
     return true
 end
 
@@ -72,7 +93,7 @@ function Farm.tick(s: State)
 end
 
 function Farm.purchase(s: State): boolean
-    if #s.pcs~=1 or s.cash<Farm.price*600 then return false end
+    if s.reserve or #s.pcs~=1 or s.cash<Farm.price*600 then return false end
     s.cash-=Farm.price*600
     table.insert(s.pcs,machine())
     return true

@@ -95,3 +95,32 @@ local prior=s.stock
 local balance=s.cash
 for _=1,100 do Farm.net(s) end
 assert(s.stock==prior and s.cash==balance)
+
+-- Старые профили с оплаченным компьютером, включая повторную загрузку до установки.
+local legacy=Farm.new()
+legacy.layout=nil
+legacy.cash=381*600
+legacy.stock=777
+local spare=table.clone(legacy.pcs[1])
+spare.on=true
+spare.turbo=true
+spare.age=215
+legacy.pcs[2]=spare
+assert(Farm.load(legacy) and #legacy.pcs==1 and legacy.reserve==spare)
+assert(Farm.load(legacy) and legacy.reserve==spare)
+assert(not Farm.purchase(legacy) and legacy.cash==381*600)
+Farm.tick(legacy)
+assert(Farm.net(legacy)==0 and legacy.stock==777 and spare.age==215)
+assert(Farm.install(legacy) and legacy.pcs[2]==spare and legacy.cash==381*600)
+assert(not Farm.install(legacy) and not Farm.purchase(legacy))
+assert(Farm.load(legacy) and legacy.reserve==nil and #legacy.pcs==2)
+assert(legacy.pcs[2].on and legacy.pcs[2].turbo and Farm.net(legacy)==20)
+local new=Farm.new()
+assert(not Farm.install(new) and not Farm.purchase(new))
+new.cash=340*600-1
+assert(not Farm.purchase(new))
+new.cash+=1
+assert(Farm.purchase(new) and new.cash==0 and #new.pcs==2)
+assert(Farm.load(new) and #new.pcs==2)
+new.reserve=spare
+assert(not Farm.load(new))

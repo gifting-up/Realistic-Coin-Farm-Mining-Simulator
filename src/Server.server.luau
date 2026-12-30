@@ -37,15 +37,15 @@ local function sync(p,profile,closing)
     end
 end
 
--- screen: menu, walk, pause, shop либо номер активного компьютера.
+-- screen: menu, walk, pause либо номер активного компьютера.
 local function send(p,a)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen)
+    event:FireClient(p,a.data,status,a.screen,if a.screen=="menu" then a.room.spawn.Position else nil)
 end
 
 local function freeze(p,a)
     local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-    if root then root.Anchored=not a.active end
+    if root then root.Anchored=a.screen~="walk" end
 end
 
 local function join(p)
@@ -64,12 +64,13 @@ local function join(p)
         if ok and record then
             a.persistent=true
             local decoded,data=pcall(function() return game:GetService("HttpService"):JSONDecode(record.data) end)
-            if not decoded or not Farm.valid(data) then
+            local loaded=if decoded then Farm.load(data) else nil
+            if not loaded then
                 a.persistent=false
                 p:Kick("Profile error / Ошибка профиля")
                 return
             end
-            a.data=data
+            a.data=loaded
         elseif ok or not Run:IsStudio() then
             p:Kick("Save unavailable. Retry in 3 min / Повторите вход через 3 мин")
             return
@@ -78,8 +79,9 @@ local function join(p)
     if profiles[p]~=a then sync(p,a,true); return end
     a.room=Room.new(slot,function(visitor,station)
         if visitor~=p or profiles[p]~=a or not a.active or a.screen~="walk" then return end
-        if not a.room.near(p,station) then return end
+        if not a.data.pcs[station] or not a.room.near(p,station) then return end
         a.screen=station
+        freeze(p,a)
         send(p,a)
     end)
     a.room.update(a.data)
@@ -135,13 +137,18 @@ event.OnServerEvent:Connect(function(p,action,index)
         a.screen="walk"
     elseif a.screen=="walk" or not a.room.near(p,a.screen) then
         a.screen="walk"
-    elseif action=="buy" and a.screen=="shop" then
+    elseif action=="buy" and a.screen==1 then
         Farm.purchase(a.data)
-    elseif commands[action] and type(a.screen)=="number" and index==a.screen then
+    elseif action=="install" and a.screen==1 then
+        Farm.install(a.data)
+    elseif commands[action] and (index==1 or index==2) and a.data.pcs[index] then
+        -- ПК 01 управляет всей фермой. ПК 02 только локальными режимами.
+        if a.screen~=1 and (index~=a.screen or action=="sell") then return end
         Farm.command(a.data,action,index)
     else
         return
     end
+    if a.screen=="walk" then freeze(p,a) end
     a.room.update(a.data)
     send(p,a)
 end)
@@ -162,7 +169,10 @@ Run.Heartbeat:Connect(function(dt)
             if count>0 then
                 a.elapsed-=count
                 for _=1,count do Farm.tick(a.data) end
-                if a.screen~="walk" and not a.room.near(p,a.screen) then a.screen="walk" end
+                if a.screen~="walk" and not a.room.near(p,a.screen) then
+                    a.screen="walk"
+                    freeze(p,a)
+                end
                 a.room.update(a.data)
                 send(p,a)
             end

@@ -35,8 +35,8 @@ local game={GameId=1,GetService=function(_,key) return services[key] end,BindToC
 local stations={}
 local room={new=function(slot,interact)
     stations[slot]=interact
-    return {spawn=slot,model={Destroy=function() end},update=function() end,
-        near=function(p,id) return not p.far and (id=="shop" or p.data.pcs[id]~=nil) end}
+    return {spawn={Position=slot},model={Destroy=function() end},update=function() end,
+        near=function(p,id) return not p.far and p.data.pcs[id]~=nil end}
 end}
 local script={Parent={Room=room}}
 local require=function(x) return x end
@@ -58,7 +58,7 @@ local function cmd(p,action,i)
     event.OnServerEvent.fire(p,action,i or 1)
 end
 local a,b,c,d=joinTest(1),joinTest(2),joinTest(3),joinTest(4)
-assert(a.RespawnLocation==1 and d.RespawnLocation==4)
+assert(a.RespawnLocation.Position==1 and d.RespawnLocation.Position==4)
 assert(joinTest(5).kicked)
 cmd(a,"ready")
 cmd(a,"power")
@@ -108,20 +108,28 @@ assert(db["1"].owner=="")
 clock+=86400
 local again=joinTest(1)
 cmd(again,"ready")
-assert(again.RespawnLocation==1 and again.data.cash==56*600 and again.data.seconds==60)
+assert(again.RespawnLocation.Position==1 and again.data.cash==56*600 and again.data.seconds==60)
 cmd(again,"begin")
-again.data.cash=340*600
-stations[1](again,1)
 cmd(again,"buy")
 assert(#again.data.pcs==1)
-cmd(again,"close")
-stations[1](again,"shop")
-assert(again.screen=="shop")
+stations[1](again,1)
+assert(again.root.Anchored)
+cmd(again,"buy")
+assert(#again.data.pcs==1 and again.data.cash==56*600)
+again.data.cash=340*600
 cmd(again,"buy")
 cmd(again,"buy")
 assert(#again.data.pcs==2 and again.data.cash==0)
+cmd(again,"mode",2)
+assert(again.data.pcs[2].turbo)
 cmd(again,"close")
+assert(not again.root.Anchored)
 stations[1](again,2)
+again.data.stock=42
+cmd(again,"sell",2)
+assert(again.data.stock==42)
+cmd(again,"buy")
+assert(again.data.cash==0)
 cmd(again,"power",1)
 assert(again.data.pcs[1].on)
 cmd(again,"power",2)
@@ -141,5 +149,19 @@ local bad=joinTest(7)
 assert(bad.kicked and db["7"]==nil)
 Players.PlayerRemoving.fire(bad)
 fail=false
+local previous=Farm.new()
+previous.layout=nil
+previous.pcs[2]=table.clone(previous.pcs[1])
+db["8"]={owner="",expires=0,data=previous}
+local owner=joinTest(8)
+cmd(owner,"begin")
+assert(#owner.data.pcs==1 and owner.data.reserve)
+stations[3](owner,1)
+cmd(owner,"install")
+assert(#owner.data.pcs==2 and owner.data.cash==24000)
+Players.PlayerRemoving.fire(owner)
+owner=joinTest(8)
+cmd(owner,"begin")
+assert(#owner.data.pcs==2 and owner.data.reserve==nil)
 game.close()
 assert(db["1"].owner=="" and db["2"].owner=="" and db["4"].owner=="")
