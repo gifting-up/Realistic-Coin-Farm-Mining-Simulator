@@ -1,0 +1,9 @@
+{
+  "name": "CoinFarm",
+  "tree": {
+    "$className": "DataModel",
+    "ServerScriptService": {
+      "BusinessRules": {"$path": "src/BusinessRules.luau"}
+    }
+  }
+}
