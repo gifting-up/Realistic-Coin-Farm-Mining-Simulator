@@ -20,20 +20,20 @@ assert(s.cash==40*600 and not pc.on)
 act("buy")
 assert(#s.pcs==1)
 act("power")
-assert(Farm.net(s)==8)
+assert(Farm.net(s)==7.5)
 act("mode")
-assert(Farm.net(s)==11)
+assert(Farm.net(s)==10.5)
 advance(60)
 assert(s.stock==180 and s.cash==40*600 and s.due==4*600)
 act("sell")
 act("sell")
-assert(s.cash==51*600 and s.stock==0 and s.sold)
+assert(s.cash==50.5*600 and s.stock==0 and s.sold)
 advance(30)
 assert(pc.dirty and pc.on)
 act("clean")
 assert(pc.dirty)
 advance(6)
-assert(pc.heat==80 and Farm.net(s)==3.5)
+assert(pc.heat==80 and Farm.net(s)==3.0)
 advance(10)
 assert(pc.trip and pc.heat==90 and not pc.on)
 local stock=s.stock
@@ -46,9 +46,9 @@ assert(s.stock==stock and pc.heat==69)
 act("power")
 assert(pc.on)
 advance(127)
-assert(Farm.tariff(s)==70 and Farm.net(s)==1)
+assert(Farm.tariff(s)==70 and Farm.net(s)==0.5)
 act("mode")
-assert(Farm.net(s)==3)
+assert(Farm.net(s)==2.5)
 advance(60)
 assert(Farm.tariff(s)==20)
 act("mode")
@@ -109,7 +109,7 @@ assert(Farm.net(legacy)==0 and legacy.stock==777 and spare.age==215)
 assert(Farm.install(legacy) and legacy.pcs[2]==spare and legacy.cash==381*600)
 assert(not Farm.install(legacy) and not Farm.purchase(legacy))
 assert(Farm.load(legacy) and legacy.reserve==nil and #legacy.pcs==2)
-assert(legacy.pcs[2].on and legacy.pcs[2].turbo and Farm.net(legacy)==18)
+assert(legacy.pcs[2].on and legacy.pcs[2].turbo and Farm.net(legacy)==17.5)
 local new=Farm.new()
 assert(not Farm.install(new) and not Farm.purchase(new))
 new.cash=220*600-1
@@ -130,7 +130,7 @@ for i,expected in {{8,11,3,1},{12,18,4.5,0.5}} do
     for k=1,4 do
         farm.seconds=if k>2 then 240 else 0
         node.turbo=k%2==0
-        assert(Farm.net(farm)==expected[k])
+        assert(Farm.net(farm)==expected[k]-0.5)
     end
     node.on=false
 end
@@ -143,9 +143,9 @@ farm.pcs[1].dirty=true
 Farm.tick(farm)
 assert(farm.stock==6.5 and farm.cash==220*600 and farm.due==110 and Farm.remaining(farm)==60)
 Farm.command(farm,"sell",1)
-assert(farm.cash==215 and farm.stock==0)
+assert(farm.cash==210 and farm.stock==0)
 Farm.command(farm,"sell",1)
-assert(farm.cash==215)
+assert(farm.cash==210)
 
 local old04=Farm.new()
 old04.light,old04.hints,old04.due,old04.held=nil,nil,nil,nil
@@ -159,8 +159,38 @@ assert(Farm.purchase(ledger) and Farm.available(ledger)==10*600)
 ledger.pcs[1].on=true
 for _=1,60 do Farm.tick(ledger) end
 assert(ledger.cash==230*600 and ledger.due==2*600 and ledger.stock==120)
-assert(Farm.load(ledger) and Farm.settlement(ledger)==-212*600)
+assert(Farm.load(ledger) and Farm.settlement(ledger)==-212.5*600)
 Farm.command(ledger,"sell",1)
-assert(ledger.cash==18*600 and ledger.due==0 and ledger.held==0)
+assert(ledger.cash==17.5*600 and ledger.due==0 and ledger.held==0)
 Farm.command(ledger,"sell",1)
-assert(ledger.cash==18*600)
+assert(ledger.cash==17.5*600)
+
+local upgraded=Farm.new()
+upgraded.speaker,upgraded.rent,upgraded.history,upgraded.volume=nil,nil,nil,nil
+upgraded.held=200
+assert(Farm.load(upgraded) and upgraded.rent==0 and upgraded.held==200 and #upgraded.history==0)
+Farm.tick(upgraded)
+assert(upgraded.rent==0 and Farm.net(upgraded)==0)
+upgraded.cash=245*600
+assert(Farm.buySpeaker(upgraded) and not Farm.buySpeaker(upgraded))
+assert(not Farm.purchase(upgraded))
+upgraded.cash+=200
+assert(Farm.purchase(upgraded) and Farm.available(upgraded)==0)
+upgraded.pcs[1].on=true
+upgraded.pcs[2].on=true
+for _=1,60 do Farm.tick(upgraded) end
+assert(upgraded.rent==300 and upgraded.due==3000 and Farm.net(upgraded)==19.5)
+assert(Farm.load(upgraded) and upgraded.rent==300 and upgraded.speaker)
+Farm.command(upgraded,"sell",1)
+assert(upgraded.cash==19.5*600 and upgraded.rent==0 and #upgraded.history==1)
+assert(upgraded.history[1].rent==300 and upgraded.history[1].gross==25*600)
+Farm.command(upgraded,"sell",1)
+assert(#upgraded.history==1)
+for _=1,7 do
+    Farm.tick(upgraded)
+    Farm.command(upgraded,"sell",1)
+end
+assert(#upgraded.history==5 and upgraded.history[1].time==68 and upgraded.history[5].time==64)
+assert(Farm.load(upgraded))
+upgraded.history[1].net=nil
+assert(not Farm.load(upgraded))

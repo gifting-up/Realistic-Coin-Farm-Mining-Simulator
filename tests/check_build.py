@@ -5,6 +5,7 @@ root = ET.parse("CoinFarm.rbxlx")
 expected = {
     ("ModuleScript","BusinessRules"): "BusinessRules.luau",
     ("ModuleScript","Farm"): "Farm.luau",
+    ("ModuleScript","Radio"): "Radio.luau",
     ("ModuleScript","Room"): "Room.luau",
     ("Script","Server"): "Server.server.luau",
     ("LocalScript","FarmOS"): "FarmOS.client.luau",
@@ -20,4 +21,4 @@ for item in root.iter("Item"):
 assert not expected
 assert root.find('.//Item[@class="StarterPlayerScripts"]/Item[@class="LocalScript"]') is not None
 assert root.find('.//Item[@class="ReplicatedStorage"]/Item[@class="RemoteEvent"]') is not None
-print("Rojo XML matches 5 source files, FarmEvent and client location verified")
+print("Rojo XML matches 6 source files, FarmEvent and client location verified")

@@ -2,6 +2,8 @@
 local Farm = {}
 Farm.price = 220
 Farm.coin = 10
+Farm.speakerPrice = 25
+Farm.rentPerMinute = 0.5
 Farm.baseTariff = 20
 Farm.peakTariff = 70
 Farm.cycle = 300
@@ -25,7 +27,8 @@ local function machine()
 end
 
 function Farm.new()
-    return {cash=24000, stock=0, seconds=0, sold=false, repaired=false,
+    return {speaker=false,volume=50,rent=0,history={} :: {{[string]: number}},
+        cash=24000, stock=0, seconds=0, sold=false, repaired=false,
         lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: typeof(machine())?}
 end
 export type State = typeof(Farm.new())
@@ -43,9 +46,20 @@ function Farm.valid(value: any): boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() do
         local optional=key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
+            or key=="rent" or key=="history" or key=="speaker" or key=="volume"
         if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
     end
     if (value.due or 0)<0 or (value.held or 0)<0 then return false end
+    if (value.rent or 0)<0 or (value.volume or 0)<0 or (value.volume or 0)>100 then return false end
+    if value.history then
+        if #value.history>5 then return false end
+        for _,entry in value.history do
+            if type(entry)~="table" then return false end
+            for _,key in {"time","gross","power","rent","orders","net","balance"} do
+                if type(entry[key])~="number" then return false end
+            end
+        end
+    end
     if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
     for i=1,#value.pcs do
@@ -59,6 +73,10 @@ function Farm.load(value: any): State?
     -- До версии 0.5 энергия уже была оплачена. Повторно её не списываем.
     if value.light==nil then value.light=false end
     if value.hints==nil then value.hints=true end
+    value.rent=value.rent or 0
+    value.history=value.history or {}
+    value.speaker=value.speaker or false
+    value.volume=value.volume or 50
     value.due=value.due or 0
     value.held=value.held or 0
     if value.layout==nil then
@@ -98,20 +116,22 @@ function Farm.output(pc: typeof(machine()), index: number): number
 end
 
 -- Прогноз за минуту. 60 секунд игры соответствуют часу работы.
-function Farm.forecast(s: State): (number, number)
+function Farm.forecast(s: State): (number, number, number)
     local coins,watts=0,0
     for i,pc in s.pcs do
         coins+=Farm.output(pc,i)
         watts+=Farm.watts(pc,i)
     end
-    return coins*Farm.coin, watts*Farm.tariff(s)/1000
+    return coins*Farm.coin, watts*Farm.tariff(s)/1000, if watts>0 then Farm.rentPerMinute else 0
 end
 
 -- stock измеряется в 1/120 монеты, cash в 1/600 рубеля.
 function Farm.tick(s: State)
     local tariff = Farm.tariff(s)
+    local occupied=false
     for i,pc in s.pcs do
         if pc.on then
+            occupied=true
             -- Половина деления при перегреве хранится точно, без округления на тике.
             s.stock += Farm.output(pc,i)*2
             s.due += Farm.watts(pc,i)*tariff/100
@@ -124,6 +144,8 @@ function Farm.tick(s: State)
             pc.heat = math.max(25,pc.heat-3)
         end
     end
+    -- Один гараж независимо от числа включённых компьютеров.
+    if occupied then s.rent+=Farm.rentPerMinute*10 end
     s.seconds += 1
 end
 
@@ -133,7 +155,14 @@ function Farm.available(s: State): number
 end
 
 function Farm.settlement(s: State): number
-    return s.stock*Farm.coin*5-s.due-s.held
+    return s.stock*Farm.coin*5-s.due-s.held-s.rent
+end
+
+function Farm.buySpeaker(s: State): boolean
+    if s.speaker or Farm.available(s)<Farm.speakerPrice*600 then return false end
+    s.held+=Farm.speakerPrice*600
+    s.speaker=true
+    return true
 end
 
 function Farm.purchase(s: State): boolean
@@ -148,14 +177,20 @@ function Farm.command(s: State, action: string, index: number)
     if action=="ru" or action=="en" then
         s.lang=action
     elseif action=="sell" and s.stock>0 then
-        s.cash += Farm.settlement(s)
-        s.due,s.held=0,0
+        local change=Farm.settlement(s)
+        s.cash+=change
+        table.insert(s.history,1,{time=s.seconds,gross=s.stock*Farm.coin*5,power=s.due,
+            rent=s.rent,orders=s.held,net=change,balance=s.cash})
+        if #s.history>5 then table.remove(s.history) end
+        s.due,s.held,s.rent=0,0,0
         s.stock=0
         s.sold=true
     elseif pc then
         if action=="power" then
             if pc.on then pc.on=false
             elseif pc.heat<70 or not pc.trip then pc.on=true; pc.trip=false end
+        elseif action=="stop" then
+            pc.on=false
         elseif action=="mode" then
             pc.turbo=not pc.turbo
         elseif action=="clean" and not pc.on and pc.dirty then
@@ -166,7 +201,7 @@ function Farm.command(s: State, action: string, index: number)
     end
 end
 function Farm.net(s: State): number
-    local gross,cost=Farm.forecast(s)
-    return gross-cost
+    local gross,cost,rent=Farm.forecast(s)
+    return gross-cost-rent
 end
 return Farm

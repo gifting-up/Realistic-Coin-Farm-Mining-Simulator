@@ -210,6 +210,49 @@ function Room.new(slot,interact)
         part(x,1,-40,0.39,3.7,0.39,wood)
         part(x,3,-40,3.4,4.5,3.3,rgb(67,132,103)).Shape=Enum.PartType.Ball
     end
+    -- Городские часы и шпиль на противоположном берегу.
+    part(14,8,-49,4.7,19,4.4,rgb(218,210,182)).Name="ClockTower"
+    for j=0,5 do
+        part(14,17.74+j*0.88,-49,5-j*0.81,1.05,5-j*0.81,rgb(51,110,110))
+    end
+    for j,col in {dark,rgb(255,230,156)} do
+        local r=if j==1 then 3.8 else 3.41
+        local dial=part(14,14.4,-46.8+j*0.11,0.13,r,r,col)
+        dial.Shape=Enum.PartType.Cylinder
+        dial.Orientation=Vector3.new(0,90,0)
+    end
+    part(14,15.08,-46.45,0.14,1.42,0.09,dark)
+    part(14.55,14.6,-46.45,1.15,0.17,0.09,dark).Orientation=Vector3.new(0,0,20)
+    -- Сине-белый трамвай с пантографом на мосту.
+    for _,x in {7.28,8.72} do part(x,0.35,-26.5,0.11,0.07,26,steel,metal) end
+    part(8,1.18,-28,3.05,1.28,10.7,rgb(37,103,166)).Name="Tram"
+    part(8,2.52,-28,2.92,1.51,10.5,white)
+    part(8,2.47,-22.67,2.57,1.02,0.18,dark)
+    for k=1,5 do part(6.51,2.49,-33.5+k*1.94,0.13,0.95,1.54,dark) end
+    for _,dir in {-1,1} do
+        part(8+dir*1.02,1.26,-22.58,0.43,0.33,0.18,white,neon)
+        part(8,3.99,-28+dir,0.11,0.12,2.46,steel,metal).Orientation=Vector3.new(dir*33,0,0)
+    end
+    part(8,4.68,-27,0.07,0.07,28,dark)
+    for _,x in {5.8,10.2} do
+        for _,z in {-19,-35} do
+            part(x,2.55,z,0.17,4.95,0.17,dark)
+            part(x,5,z,0.43,0.57,0.43,rgb(255,224,165),neon)
+        end
+    end
+    part(-14,-1.78,-29,6,0.9,2.47,white).Name="Launch"
+    part(-14,-1.12,-29,3.2,0.87,2.13,dark)
+    part(-14,-0.62,-29,3.5,0.16,2.31,white)
+    for n=1,16 do
+        local x=(n*17)%47-24
+        if x<5 or x>11 then
+            part(x,-2.085,-17-(n*7)%20,1.8+n%4,0.04,0.13,rgb(127,196,202))
+        end
+    end
+    for _,x in {-22,-18,-3,1,18,23} do
+        part(x,-0.05,-38.5,0.18,2,0.18,steel)
+        part(x,1.05,-38.5,0.33,0.59,0.33,white,neon)
+    end
     parent=model
 
     -- Настенная разметка вместо отдельной стойки магазина.
@@ -268,6 +311,22 @@ function Room.new(slot,interact)
         for _,dx in {-1.08,1.08} do
             detail("ArmPost",seatX+dx,2.21,-5.48,0.11,0.99,0.18,graphite)
             detail("Armrest",seatX+dx,2.69,-5.57,0.22,0.14,1.33,rubber)
+        end
+        -- Раздельная обивка, поясничная опора, шарнир и регулировка высоты.
+        detail("SeatPan",seatX,1.51,-5.67,1.93,0.16,1.85,rubber)
+        detail("SeatCushion",seatX,1.9,-5.79,2.08,0.29,1.79,cushion).Shape=Enum.PartType.Ball
+        detail("Lumbar",seatX,2.53,-4.88,1.64,0.7,0.48,rubber).Shape=Enum.PartType.Ball
+        detail("ChairSpine",seatX,2.82,-4.43,0.3,2.37,0.17,graphite,metal).Orientation=Vector3.new(8,0,0)
+        detail("LiftHandle",seatX+0.78,1.34,-5.57,0.93,0.095,0.14,graphite)
+        detail("LiftGrip",seatX+1.12,1.33,-5.57,0.36,0.15,0.26,rubber)
+        for _,dir in {-1,1} do
+            detail("SeatBolster",seatX+dir*0.91,3.15,-4.66,0.27,2.02,0.47,rubber).Shape=Enum.PartType.Ball
+            detail("Stitch",seatX+dir*0.76,3.06,-4.487,0.038,1.8,0.045,if main then blue else silver).Orientation=Vector3.new(8,0,0)
+            detail("ReclineHinge",seatX+dir*0.97,1.78,-4.89,0.16,0.38,0.38,silver,metal).Shape=Enum.PartType.Cylinder
+            detail("ElbowPad",seatX+dir*1.08,2.75,-5.57,0.28,0.14,1.34,graphite).Shape=Enum.PartType.Ball
+        end
+        for n=1,5 do
+            detail("BackMesh",seatX,2.45+n*0.23,-4.57+n*0.032,1.37,0.039,0.04,graphite)
         end
         if not main then detail("Headrest",seatX,4.55,-4.47,1.46,0.53,0.41,rubber) end
 
@@ -348,21 +407,32 @@ function Room.new(slot,interact)
                 end
             end
         end
+        detail("MouseBase",mouse,3.253,-8.49,0.69,0.14,1.17,rubber).Shape=Enum.PartType.Ball
+        detail("MousePalm",mouse,3.355,-8.28,0.68,0.365,0.77,graphite).Shape=Enum.PartType.Ball
+        detail("MouseCableBoot",mouse,3.26,-9.048,0.103,0.099,0.212,rubber)
+        detail("DPI",mouse,3.502,-8.51,0.081,0.046,0.13,if main then blue else silver)
+        for k=0,1 do
+            detail("ThumbKey",mouse-0.321,3.372,-8.543+k*0.21,0.074,0.07,0.168,silver)
+        end
         local mouseBody=detail("Mouse",mouse,3.318,-8.49,0.67,0.34,1.15,graphite)
         mouseBody.Shape=Enum.PartType.Ball
         for _,side in {-1,1} do
+            detail("SideGrip",mouse+side*0.297,3.318,-8.45,0.11,0.143,0.63,rubber).Shape=Enum.PartType.Ball
+            detail("WheelTrim",mouse+side*0.042,3.463,-8.73,0.017,0.17,0.17,silver).Shape=Enum.PartType.Cylinder
             local button=detail("MouseButton",mouse+side*0.145,3.386,-8.75,0.27,0.195,0.61,if main then silver else steel)
             button.Shape=Enum.PartType.Ball
             button.Orientation=Vector3.new(-9,0,0)
         end
         detail("ScrollWheel",mouse,3.463,-8.73,0.077,0.19,0.19,rubber).Shape=Enum.PartType.Cylinder
-        detail("MouseLogo",mouse,3.472,-8.26,0.09,0.025,0.13,if main then blue else silver)
+        detail("MouseLogo",mouse,3.531,-8.24,0.09,0.025,0.13,if main then blue else silver)
 
         -- Глухая панель с рельефом компонентов. Одна планка и один вентилятор у Mini.
-        local case=part(tower,5.14,-9.6,2.22,3.92,3.6,trim,metal)
+        local case=part(tower,5.51,-9.805,2.22,4.66,4.01,trim,metal)
         case.Name="Case"
         local function component(name,y,z,h,d,color,thickness)
-            return detail(name,tower+1.11+thickness/2,y,z,thickness,h,d,color,metal)
+            local cy=5.51+(y-5.14)*1.17
+            local cz=-9.805+(z+9.6)*1.115
+            return detail(name,tower+1.11+thickness/2,cy,cz,thickness,h*1.16,d*1.11,color,metal)
         end
         component("SidePanel",5.14,-9.6,3.78,3.44,trim,0.06)
         component("Mainboard",5.55,-9.68,2.56,2.96,if main then dark else rubber,0.1)
@@ -404,6 +474,31 @@ function Room.new(slot,interact)
         for _,y in {3.35,7} do component("Rim",y,-9.6,0.11,3.52,graphite,0.25) end
         for _,z in {-11.29,-7.91} do component("Rim",5.14,z,3.7,0.1,graphite,0.25) end
 
+        -- Линии PCIe, резервная память, питание и крепёж на увеличенной плате.
+        component("PCIe",4.35,-9.68,0.07,2.4,rubber,0.135)
+        component("PCIeLock",4.35,-8.52,0.12,0.15,silver,0.164)
+        component("NVMe",5.4,-10.07,0.15,1.52,rgb(32,108,97),0.175)
+        for k=0,3 do
+            component("Flash",5.4,-10.62+k*0.3,0.114,0.23,rubber,0.188)
+            component("Capacitor",6.53-k*0.233,-9.565,0.128,0.124,silver,0.184).Shape=Enum.PartType.Cylinder
+        end
+        for _,y in {3.35,7} do
+            for _,z in {-11.25,-7.95} do
+                component("CaseScrew",y,z,0.075,0.075,silver,0.27).Shape=Enum.PartType.Cylinder
+            end
+        end
+        for n=1,i do
+            for k=0,5 do
+                local angle=math.pi*k/3
+                local z=-9.68+(n-(i+1)/2)*0.94
+                component("GPUBlade",4.91+0.18*math.cos(angle),z+0.18*math.sin(angle),0.15,0.064,steel,0.272).Orientation=Vector3.new(60*k+17,0,0)
+            end
+        end
+        detail("FrontExtension",tower,7.36,-7.76,2,0.67,0.12,graphite)
+        for n=-3,3 do
+            detail("IntakeSlot",tower+n*0.23,7.34,-7.687,0.081,0.39,0.05,rubber)
+        end
+
         -- Передняя панель, USB, кнопка питания и забор воздуха.
         detail("Fascia",tower,5.14,-7.76,2,3.72,0.12,graphite)
         for n=1,2 do
@@ -437,8 +532,38 @@ function Room.new(slot,interact)
             display.Text=string.format("FarmOS\n%s    %d °C",if pc.on then "ON" else "OFF",pc.heat)
         end
     end
+    local speakerModel,emitter
+    local function installSpeaker()
+        speakerModel=Instance.new("Model")
+        speakerModel.Name="PulseS1"
+        speakerModel.Parent=model
+        parent=speakerModel
+        local x=-1.24
+        local box=part(x,3.96,-10.41,0.86,1.53,0.85,dark,metal)
+        box.Name="Speaker"
+        part(x,3.245,-10.41,0.92,0.13,0.91,steel)
+        for _,y in {3.73,4.36} do
+            local d=if y<4 then 0.71 else 0.38
+            for n,c in {steel,rgb(12,21,30),rgb(73,98,118)} do
+                local size=d*({1,0.85,0.39})[n]
+                local driver=part(x,y,-10+n*0.043,0.055,size,size,c)
+                driver.Orientation=Vector3.new(0,90,0)
+                driver.Shape=Enum.PartType.Cylinder
+                driver.CanCollide=false
+                if n==3 and y<4 then emitter=driver; driver.Name="Woofer" end
+            end
+        end
+        part(x+0.32,4.6,-9.967,0.06,0.053,0.05,green,neon)
+        parent=model
+    end
     model.Parent=workspace
-    return {spawn=spawn,model=model,near=near,home=home,outside=outside,update=function(data)
+    return {spawn=spawn,model=model,near=near,home=home,outside=outside,
+        speaker=function() return emitter end,update=function(data)
+        if data.speaker and not speakerModel then installSpeaker() end
+        if not data.speaker and speakerModel then
+            speakerModel:Destroy()
+            speakerModel,emitter=nil,nil
+        end
         if models[2] and not data.pcs[2] then
             models[2]:Destroy()
             models[2],stations[2],targets[2]=nil,nil,nil

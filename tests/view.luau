@@ -24,13 +24,12 @@ local function enum() return setmetatable({},{__index=function(_,key) return key
 local Enum=setmetatable({},{__index=enum})
 Enum.RenderPriority={Camera={Value=200}}
 local items={}
-local previewCopy
+
 local Instance={new=function(class,parent)
     local obj={ClassName=class,Parent=parent,Triggered=signal(),Activated=signal(),Visible=true,
-        Clone=function(self)
-            previewCopy={source=self,Destroy=function(self) self.destroyed=true end}
-            return previewCopy
-        end,
+        AbsolutePosition=v(0,0,0),FocusLost=signal(),IsLoaded=true,
+        Play=function(self) self.played=(self.played or 0)+1 end,
+        Stop=function(self) self.stopped=true end,
         Destroy=function(self) self.destroyed=true end,
         AbsoluteSize={X=360,Y=760},GetChildren=function() return {} end,
         GetPropertyChangedSignal=function(self,name)
@@ -40,7 +39,11 @@ local Instance={new=function(class,parent)
     table.insert(items,obj)
     return obj
 end}
-local CFrame={lookAt=table.pack,new=function(pos) return {Position=pos} end}
+local meta={__mul=function(a,b) return a end}
+local function lookAt(a,b)
+    return setmetatable({a,b,Inverse=function(self) return self end},meta)
+end
+local CFrame={lookAt=lookAt,new=function(pos) return {Position=pos} end}
 local workspace={CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
 local function find(key,value,clickable)
     local hits={}
@@ -54,11 +57,16 @@ local function one(key,value)
     assert(#hits==1,value)
     return hits[1]
 end
+-- RADIO_SOURCE
 -- ROOM_SOURCE
 local data=Farm.new()
 local opened
 local room=Room.new(1,function(_,id) opened=id end)
 room.update(data)
+assert(one("Name","Tram") and one("Name","ClockTower") and one("Name","Launch"))
+assert(one("Name","Lumbar") and one("Name","LiftGrip") and one("Name","DPI"))
+assert(one("Name","SidePanel").Size.Y>4.3 and #find("Name","GPUBlade")==6)
+assert(not room.speaker() and #find("Name","PulseS1")==0)
 assert(#find("Name","GarageDoor")==1 and #find("Name","Shelf")==1)
 assert(#find("Name","PC02")==0 and #find("Name","Case")==1)
 assert(#find("Name","Monitor")==1 and #find("ClassName","ProximityPrompt")==1)
@@ -96,10 +104,10 @@ local event={OnClientEvent=signal()}
 local lastAction,lastIndex
 function event:FireServer(action,index)
     lastAction,lastIndex=action,index
-    if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3),room.model) end
+    if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3)) end
 end
-local shared={WaitForChild=function(_,key) return if key=="Farm" then Farm else event end}
-local services={StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
+local shared={WaitForChild=function(_,key) return if key=="Farm" then Farm elseif key=="Radio" then Radio else event end}
+local services={StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
 local task={wait=function() end}
@@ -119,12 +127,12 @@ local function click(label)
     end
     error("No active button: "..label)
 end
-local function screen(id,token) event.OnClientEvent.fire(data,"saved",id,v(0,0,3),if id=="pause" or id=="menu" then room.model else nil,token) end
+local function screen(id,token) event.OnClientEvent.fire(data,"saved",id,v(0,0,3),token,room.speaker()) end
 local wallpaper=one("Name","Wallpaper")
 local menu=one("Name","SideMenu")
 local hud=one("Name","Balance")
 assert(workspace.CurrentCamera.CameraType=="Scriptable" and visible(one("Name","WorkshopPreview")))
-local initial=one("Name","WorkshopPreview").CurrentCamera.CFrame
+local initial=workspace.CurrentCamera.CFrame
 assert(visible(one("Name","PauseBackdrop")) and wallpaper.Parent.ScreenInsets=="None")
 assert(menu.Visible and menu.BackgroundTransparency==0 and menu.AnchorPoint[1]==0)
 assert(not visible(wallpaper) and not hud.Visible)
@@ -177,21 +185,23 @@ assert(lastAction=="pause")
 screen("pause")
 assert(workspace.CurrentCamera.CameraType=="Scriptable" and menu.Visible)
 local preview=one("Name","WorkshopPreview")
-assert(visible(preview) and preview.BackgroundTransparency==0 and preview.Size[1]<360)
+assert(visible(preview) and preview.BackgroundTransparency==1 and preview.Size[1]<360)
 assert(visible(one("Name","PauseBackdrop")) and not visible(wallpaper))
-assert(previewCopy.source==room.model and previewCopy.Parent==preview)
-assert(preview.CurrentCamera.CFrame[1].z==initial[1].z and preview.CurrentCamera.FieldOfView==51)
+assert(#find("ClassName","ViewportFrame")==0)
+assert(workspace.CurrentCamera.CFrame[1].z==initial[1].z and workspace.CurrentCamera.FieldOfView>30)
 assert(visible(one("Text","Новая игра")))
 click("Продолжить")
 assert(lastAction=="resume")
 screen("walk")
-assert(workspace.CurrentCamera.CameraType=="Custom" and previewCopy.destroyed and not visible(preview))
+assert(workspace.CurrentCamera.CameraType=="Custom" and workspace.CurrentCamera.FieldOfView==70 and not visible(preview))
 screen(1)
 assert(not prompts.Enabled and not services.GuiService.TouchControlsEnabled)
 assert(visible(wallpaper) and wallpaper.BackgroundTransparency==0)
 assert(wallpaper.Size[1]==1 and wallpaper.Size[2]==1)
 assert(one("Name","Taskbar").Position[3]==1)
 assert(one("Name","Shortcut1").Size[1]==88)
+assert(visible(one("Name","SafeEdge1")))
+assert(one("Name","SafeEdge1").BackgroundColor3==one("Name","Taskbar").BackgroundColor3)
 click("Пуск")
 assert(visible(one("Name","StartMenu")))
 assert(services.StarterGui.PlayerList==false and visible(hud))
@@ -228,9 +238,14 @@ click("Открыть финансы")
 assert(visible(one("Text","Нет монет для продажи")))
 assert(not one("Text","Нет монет для продажи").Interactable)
 assert(visible(one("Text","Прибыль")))
+click("Счета  ›")
+assert(visible(one("Text","Аренда гаража")))
+click("История  ›")
+assert(visible(one("Text","История пуста")))
+click("Сводка  ›")
 data.pcs[1].on=true
 screen(1)
-assert(visible(one("Text","+8.00 Рб/мин")))
+assert(visible(one("Text","+7.50 Рб/мин")))
 assert(visible(one("Text","2.00 Рб/мин")))
 data.pcs[1].on=false
 data.stock=120
@@ -274,12 +289,84 @@ assert(lastAction=="power" and lastIndex==2)
 click("ПК 02 → ПК 01")
 click("Запустить")
 assert(lastIndex==1)
+click("×")
+click("Браузер")
+click("Энергия")
+assert(visible(one("Text","Энергосеть")))
+click("‹")
+assert(visible(one("Text","Сеть Цюриза")))
+click("›")
+assert(visible(one("Text","Энергосеть")))
+one("Name","Address").Text="https://example.invalid"
+click("Найти")
+assert(visible(one("Text","Страница не найдена")))
+one("Name","Address").Text="КОЛОНКА"
+click("Найти")
+assert(visible(one("Text","Перейти в TechShop")))
+one("Name","Address").Text="СЕРВИС"
+one("Name","Address").FocusLost.fire(true)
+click("Открыть диспетчер")
+data.pcs[1].on=true
+screen(1)
+click("Остановить")
+assert(lastAction=="stop" and lastIndex==1)
+click("×")
+click("Музыка")
+click("Купить колонку")
+assert(visible(find("Text","Pulse S1")[1]) and visible(one("Text","Для покупки не хватает 25.00 Рб")))
+data.cash+=25*600
+screen(1)
+click("Купить колонку")
+click("Подтвердить резерв 25.00 Рб")
+assert(lastAction=="speaker")
+assert(Farm.buySpeaker(data))
+room.update(data)
+room.update(data)
+screen(1)
+assert(room.speaker()==one("Name","Woofer") and #find("Name","PulseS1")==1)
+click("Открыть музыку")
+click("Воспроизвести")
+local sound=one("Name","Riverlight1")
+sound.IsLoaded=false
+services.RunService.Heartbeat.fire(6)
+assert(visible(one("Text","Звук не загрузился. Повтори запуск.")) and not sound.played)
+sound.IsLoaded=true
+click("Воспроизвести")
+services.RunService.Heartbeat.fire(0.1)
+assert(sound.Parent==room.speaker() and sound.played==1 and sound.Volume>0)
+services.RunService.Heartbeat.fire(24)
+assert(sound.played==2)
+click("−")
+assert(lastAction=="volume" and lastIndex==-10)
+click("Повтор   •   Вкл.")
+services.RunService.Heartbeat.fire(24.1)
+assert(visible(one("Text","Воспроизвести")))
+click("С начала")
+services.RunService.Heartbeat.fire(0.1)
+screen("pause")
+assert(sound.stopped)
+local beforePause=sound.played
+services.RunService.Heartbeat.fire(3)
+assert(sound.played==beforePause)
+screen(1)
+services.RunService.Heartbeat.fire(3)
+assert(sound.played==beforePause+1)
+click("Приостановить")
+click("Воспроизвести")
 click("Выйти")
 assert(lastAction=="close")
+screen("walk")
+services.RunService.Heartbeat.fire(3)
+assert(sound.played==beforePause+2)
+data.volume=0
+screen("walk")
+services.RunService.Heartbeat.fire(3)
+assert(sound.Volume==0)
 local gui=one("Name","FarmOS")
 gui.AbsoluteSize={X=640,Y=300}
 data.lang="en"
 screen(2)
+assert(not visible(one("Name","Shortcut6")) and not visible(one("Name","Shortcut7")) and not visible(one("Name","Shortcut8")))
 assert(not visible(one("Name","Shortcut4")) and not visible(one("Name","Shortcut3")))
 click("Controls")
 assert(not visible(hud) and not visible(one("Name","Launcher")))
@@ -324,5 +411,11 @@ click("Settings")
 click("Theme   •   Light")
 assert(lastAction=="theme")
 local secondStation=one("Name","PC02")
+local oldSpeaker=one("Name","PulseS1")
 room.update(Farm.new())
 assert(secondStation.destroyed and not room.near(player,2))
+
+assert(oldSpeaker.destroyed and not room.speaker())
+data=Farm.new()
+screen("walk")
+assert(sound.destroyed and #find("ClassName","Sound")==7)

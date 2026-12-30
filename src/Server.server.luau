@@ -40,8 +40,7 @@ end
 -- screen: menu, walk, pause либо номер активного компьютера.
 local function send(p,a)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,
-        if a.screen=="menu" or a.screen=="pause" then a.room.model else nil,a.resetToken)
+    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker())
 end
 
 local function freeze(p,a)
@@ -112,7 +111,7 @@ local function leave(p)
     pending-=1
 end
 
-local commands={power=true,mode=true,clean=true,sell=true}
+local commands={stop=true,power=true,mode=true,clean=true,sell=true}
 event.OnServerEvent:Connect(function(p,action,index)
     local a=profiles[p]
     if not a or not a.room or type(action)~="string" or #action>10 then return end
@@ -134,6 +133,7 @@ event.OnServerEvent:Connect(function(p,action,index)
         if now>a.resetUntil then send(p,a); return end
         local fresh=Farm.new()
         fresh.lang,fresh.light,fresh.hints=a.data.lang,a.data.light,a.data.hints
+        fresh.volume=a.data.volume
         a.data=fresh
         a.pausedFrom=nil
         a.elapsed=0
@@ -168,6 +168,11 @@ event.OnServerEvent:Connect(function(p,action,index)
         a.screen="walk"
     elseif a.screen=="walk" or not a.room.near(p,a.screen) then
         a.screen="walk"
+    elseif action=="speaker" and a.screen==1 then
+        Farm.buySpeaker(a.data)
+    elseif action=="volume" and a.screen==1 and a.data.speaker then
+        if index~=10 and index~=-10 then return end
+        a.data.volume=math.clamp(a.data.volume+index,0,100)
     elseif action=="buy" and a.screen==1 then
         Farm.purchase(a.data)
     elseif action=="install" and a.screen==1 then
