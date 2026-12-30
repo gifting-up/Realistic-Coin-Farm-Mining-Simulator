@@ -2,8 +2,14 @@
   "name": "CoinFarm",
   "tree": {
     "$className": "DataModel",
+    "Lighting": {"$properties":{"Brightness":2,"ClockTime":14,"GlobalShadows":false,"Ambient":[0.62,0.68,0.76]}},
+    "Workspace":{"$properties":{"FallenPartsDestroyHeight":-50}},
+    "ReplicatedStorage":{"Farm":{"$path":"src/Farm.luau"},"FarmEvent":{"$className":"RemoteEvent"}},
     "ServerScriptService": {
-      "BusinessRules": {"$path": "src/BusinessRules.luau"}
-    }
+      "BusinessRules": {"$path":"src/BusinessRules.luau"},
+      "Room": {"$path":"src/Room.luau"},
+      "Server": {"$path":"src/Server.server.luau"}
+    },
+    "StarterPlayer":{"StarterPlayerScripts":{"FarmOS":{"$path":"src/FarmOS.client.luau"}}}
   }
 }

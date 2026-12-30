@@ -14,3 +14,82 @@ assert(R.net(true, 20) == 20)
 assert(R.net(false, 20) == 16)
 assert(R.net(true, 60) == 0)
 assert(R.net(false, 60) == 8)
+
+local s=Farm.new()
+local pc=s.pcs[1]
+local function advance(n)
+    for _=1,n do Farm.tick(s) end
+end
+local function act(key,i) Farm.command(s,key,i or 1) end
+assert(s.cash==40*600 and not pc.on)
+act("buy")
+assert(#s.pcs==1)
+act("power")
+assert(Farm.net(s)==R.net(false,20))
+act("mode")
+assert(Farm.net(s)==R.net(true,20))
+advance(60)
+assert(s.stock==360 and s.cash==30*600)
+act("sell")
+act("sell")
+assert(s.cash==60*600 and s.stock==0 and s.sold)
+advance(30)
+assert(pc.dirty and pc.on)
+act("clean")
+assert(pc.dirty)
+advance(6)
+assert(pc.heat==80 and Farm.net(s)==5)
+advance(10)
+assert(pc.trip and pc.heat==90 and not pc.on)
+local stock=s.stock
+act("power")
+assert(not pc.on)
+act("clean")
+assert(not pc.dirty and s.repaired)
+advance(7)
+assert(s.stock==stock and pc.heat==69)
+act("power")
+assert(pc.on)
+advance(127)
+assert(Farm.tariff(s)==60 and Farm.net(s)==0)
+act("mode")
+assert(Farm.net(s)==8)
+advance(60)
+assert(Farm.tariff(s)==20)
+act("mode")
+local function maintain()
+    if pc.dirty then act("power"); act("clean"); act("power") end
+    if Farm.tariff(s)==60 and pc.turbo or Farm.tariff(s)==20 and not pc.turbo then act("mode") end
+    advance(1)
+    act("sell")
+end
+while s.cash<340*600 and s.seconds<2000 do maintain() end
+print("PC 02 purchased at second",s.seconds)
+assert(s.seconds<1300 and s.cash>=340*600)
+local before=s.cash
+act("buy")
+act("buy")
+assert(#s.pcs==2 and s.cash==before-340*600)
+act("power",2)
+assert(s.pcs[2].on and s.pcs[1]~=s.pcs[2])
+act("power",3)
+assert(#s.pcs==2)
+local other=Farm.new()
+assert(other.cash==24000 and #other.pcs==1)
+act("ru")
+assert(s.lang=="ru" and other.lang=="")
+assert(Farm.valid(s) and Farm.valid(other))
+assert(not Farm.valid(nil) and not Farm.valid({}))
+other.pcs[1].heat=500
+assert(not Farm.valid(other))
+assert(R.inspection(false,true,1,3)=="violation")
+assert(s.cash==before-340*600)
+local resumed=table.clone(s)
+resumed.pcs={table.clone(s.pcs[1]),table.clone(s.pcs[2])}
+Farm.tick(resumed)
+assert(resumed.seconds==s.seconds+1 and resumed.stock>s.stock)
+assert(resumed.pcs[2].age==1 and s.pcs[2].age==0)
+local prior=s.stock
+local balance=s.cash
+for _=1,100 do Farm.net(s) end
+assert(s.stock==prior and s.cash==balance)
