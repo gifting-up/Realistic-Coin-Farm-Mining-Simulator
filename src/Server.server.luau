@@ -37,11 +37,22 @@ local function sync(p,profile,closing)
     end
 end
 
+-- screen: menu, walk, pause, shop либо номер активного компьютера.
+local function send(p,a)
+    local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
+    event:FireClient(p,a.data,status,a.screen)
+end
+
+local function freeze(p,a)
+    local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+    if root then root.Anchored=not a.active end
+end
+
 local function join(p)
     local slot=table.find(slots,false)
     if not slot then p:Kick("4 workshops / Все мастерские заняты"); return end
     slots[slot]=true
-    local a={slot=slot,data=Farm.new(),active=false,owner=session..":"..tostring(os.clock()),last=0}
+    local a={slot=slot,data=Farm.new(),active=false,screen="menu",elapsed=0,owner=session..":"..tostring(os.clock()),savedAt=os.clock()}
     profiles[p]=a
     if store then
         local ok,record=pcall(function()
@@ -65,12 +76,20 @@ local function join(p)
         end
     end
     if profiles[p]~=a then sync(p,a,true); return end
-    a.room=Room.new(slot)
+    a.room=Room.new(slot,function(visitor,station)
+        if visitor~=p or profiles[p]~=a or not a.active or a.screen~="walk" then return end
+        if not a.room.near(p,station) then return end
+        a.screen=station
+        send(p,a)
+    end)
     a.room.update(a.data)
     p.RespawnLocation=a.room.spawn
     p.CharacterAdded:Connect(function(char)
+        char:WaitForChild("HumanoidRootPart")
+        freeze(p,a)
         local humanoid=char:WaitForChild("Humanoid")
         humanoid.Died:Once(function()
+            if a.active then a.screen="walk" end
             task.wait(3)
             if profiles[p]==a then p:LoadCharacterAsync() end
         end)
@@ -90,22 +109,39 @@ local function leave(p)
     pending-=1
 end
 
-local function send(p,a)
-    event:FireClient(p,a.data,if a.warning then "warning" elseif a.persistent then "saved" else "demo")
-end
-
+local commands={power=true,mode=true,clean=true,sell=true}
 event.OnServerEvent:Connect(function(p,action,index)
     local a=profiles[p]
     if not a or not a.room or type(action)~="string" or #action>10 then return end
-    if action~="begin" and os.clock()-a.last<0.08 then return end
-    a.last=os.clock()
+    -- Не теряем нажатие паузы сразу после другой команды.
+    local now=os.clock()
+    if now-(a.window or -1)>=1 then a.window=now; a.requests=0 end
+    if a.requests>=20 then return end
+    a.requests+=1
     if action=="ready" then send(p,a); return end
-    if action=="begin" then
-        if a.active then return end
+    if action=="pause" and a.active then
+        a.active=false
+        a.screen="pause"
+        freeze(p,a)
+    elseif (action=="begin" and a.screen=="menu") or (action=="resume" and a.screen=="pause") then
         a.active=true
+        a.screen="walk"
+        freeze(p,a)
+    elseif action=="ru" or action=="en" then
+        Farm.command(a.data,action,1)
+    elseif not a.active then
+        return
+    elseif action=="close" then
+        a.screen="walk"
+    elseif a.screen=="walk" or not a.room.near(p,a.screen) then
+        a.screen="walk"
+    elseif action=="buy" and a.screen=="shop" then
+        Farm.purchase(a.data)
+    elseif commands[action] and type(a.screen)=="number" and index==a.screen then
+        Farm.command(a.data,action,index)
+    else
+        return
     end
-    if not a.active or (index~=1 and index~=2) then return end
-    Farm.command(a.data,action,index)
     a.room.update(a.data)
     send(p,a)
 end)
@@ -117,17 +153,19 @@ game:BindToClose(function()
     for p in profiles do task.spawn(leave,p) end
     while pending>0 do task.wait() end
 end)
-local elapsed=0
 Run.Heartbeat:Connect(function(dt)
-    elapsed+=dt
-    if elapsed<1 then return end
-    local count=math.floor(elapsed)
-    elapsed-=count
     for p,a in profiles do
         if a.active then
-            for _=1,count do Farm.tick(a.data) end
-            a.room.update(a.data)
-            send(p,a)
+            -- Доли секунды принадлежат игроку и сохраняются на паузе.
+            a.elapsed+=dt
+            local count=math.floor(a.elapsed)
+            if count>0 then
+                a.elapsed-=count
+                for _=1,count do Farm.tick(a.data) end
+                if a.screen~="walk" and not a.room.near(p,a.screen) then a.screen="walk" end
+                a.room.update(a.data)
+                send(p,a)
+            end
         end
         if a.room and a.persistent and not a.busy and os.clock()-(a.savedAt or 0)>45 then
             a.savedAt=os.clock()

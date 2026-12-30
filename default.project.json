@@ -2,7 +2,7 @@
   "name": "CoinFarm",
   "tree": {
     "$className": "DataModel",
-    "Lighting": {"$properties":{"Brightness":2,"ClockTime":14,"GlobalShadows":false,"Ambient":[0.62,0.68,0.76]}},
+    "Lighting": {"$properties":{"Brightness":2.35,"ClockTime":14,"GlobalShadows":false,"Ambient":[0.48,0.55,0.64]}},
     "Workspace":{"$properties":{"FallenPartsDestroyHeight":-50}},
     "ReplicatedStorage":{"Farm":{"$path":"src/Farm.luau"},"FarmEvent":{"$className":"RemoteEvent"}},
     "ServerScriptService": {

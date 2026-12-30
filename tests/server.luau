@@ -4,9 +4,10 @@ local function signal()
 end
 local Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function() return {} end}
 local heartbeat=signal()
-local event={OnServerEvent=signal(),FireClient=function(_,p,data,status)
+local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen)
     p.data=data
     p.status=status
+    p.screen=screen
 end}
 local function copy(t)
     if type(t)~="table" then return t end
@@ -31,8 +32,11 @@ local services={
     RunService={Heartbeat=heartbeat,IsStudio=function() return false end}
 }
 local game={GameId=1,GetService=function(_,key) return services[key] end,BindToClose=function(self,fn) self.close=fn end}
-local room={new=function(slot)
-    return {spawn=slot,model={Destroy=function() end},update=function() end}
+local stations={}
+local room={new=function(slot,interact)
+    stations[slot]=interact
+    return {spawn=slot,model={Destroy=function() end},update=function() end,
+        near=function(p,id) return not p.far and (id=="shop" or p.data.pcs[id]~=nil) end}
 end}
 local script={Parent={Room=room}}
 local require=function(x) return x end
@@ -44,6 +48,8 @@ local os={clock=function() return clock end,time=function() return clock end}
 local function joinTest(id)
     local p={UserId=id,CharacterAdded=signal(),LoadCharacterAsync=function() end,
         Kick=function(self) self.kicked=true end}
+    p.root={Anchored=false}
+    p.Character={FindFirstChild=function() return p.root end}
     Players.PlayerAdded.fire(p)
     return p
 end
@@ -58,8 +64,28 @@ cmd(a,"ready")
 cmd(a,"power")
 assert(not a.data.pcs[1].on and a.status=="saved")
 cmd(a,"begin")
-cmd(a,"power")
 cmd(b,"begin")
+cmd(a,"power")
+assert(a.screen=="walk" and not a.data.pcs[1].on)
+stations[1](b,1)
+assert(b.screen=="walk")
+stations[1](a,2)
+assert(a.screen=="walk")
+stations[1](a,1)
+assert(a.screen==1)
+cmd(a,"power")
+assert(a.data.pcs[1].on)
+cmd(a,"pause")
+assert(a.screen=="pause" and a.root.Anchored)
+cmd(a,"mode")
+cmd(a,"begin")
+stations[1](a,1)
+heartbeat.fire(301)
+assert(a.data.seconds==0 and a.data.cash==24000 and a.data.stock==0 and a.data.pcs[1].heat==25)
+assert(a.data.pcs[1].age==0 and not a.data.pcs[1].turbo and b.data.seconds==301)
+cmd(a,"resume")
+assert(not a.root.Anchored and a.screen=="walk")
+stations[1](a,1)
 heartbeat.fire(0.7)
 assert(a.data.seconds==0)
 heartbeat.fire(0.4)
@@ -68,13 +94,44 @@ cmd(a,"power",99)
 cmd(a,{},1)
 heartbeat.fire(59)
 assert(a.data.stock==240 and a.data.cash==36*600)
+a.far=true
 cmd(a,"sell")
+assert(a.screen=="walk" and a.data.stock==240)
+a.far=false
+stations[1](a,1)
+cmd(a,"sell")
+cmd(a,"pause")
+heartbeat.fire(600)
+assert(a.data.seconds==60 and a.data.cash==56*600)
 Players.PlayerRemoving.fire(a)
 assert(db["1"].owner=="")
 clock+=86400
 local again=joinTest(1)
 cmd(again,"ready")
 assert(again.RespawnLocation==1 and again.data.cash==56*600 and again.data.seconds==60)
+cmd(again,"begin")
+again.data.cash=340*600
+stations[1](again,1)
+cmd(again,"buy")
+assert(#again.data.pcs==1)
+cmd(again,"close")
+stations[1](again,"shop")
+assert(again.screen=="shop")
+cmd(again,"buy")
+cmd(again,"buy")
+assert(#again.data.pcs==2 and again.data.cash==0)
+cmd(again,"close")
+stations[1](again,2)
+cmd(again,"power",1)
+assert(again.data.pcs[1].on)
+cmd(again,"power",2)
+assert(again.data.pcs[2].on)
+cmd(again,"pause")
+heartbeat.fire(120)
+assert(again.data.seconds==60 and again.data.pcs[2].age==0)
+cmd(again,"resume")
+heartbeat.fire(1)
+assert(again.data.pcs[2].age==1)
 Players.PlayerRemoving.fire(c)
 local second=joinTest(1)
 assert(second.kicked)

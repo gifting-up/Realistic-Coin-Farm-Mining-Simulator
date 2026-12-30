@@ -14,5 +14,9 @@ try {
   const server = readFileSync("tests/server.luau","utf8");
   const scenario=server.replace("-- SERVER_SOURCE",()=>sources["Server.server.luau"]);
   await state.loadstring(unit("Farm","Farm.luau")+scenario,"server simulation",true)();
-  console.log("OK", (tests+"\n"+server).match(/^assert\(/gm).length);
+  const view=readFileSync("tests/view.luau","utf8");
+  const scene=view.replace("-- ROOM_SOURCE",()=>unit("Room","Room.luau"))
+      .replace("-- CLIENT_SOURCE",()=>"do\n"+sources["FarmOS.client.luau"]+"\nend");
+  await state.loadstring(unit("Farm","Farm.luau")+scene,"view simulation",true)();
+  console.log("OK", (tests+"\n"+server+"\n"+view).match(/^assert\(/gm).length);
 } finally { state.destroy(); }

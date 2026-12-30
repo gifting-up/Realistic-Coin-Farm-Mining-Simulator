@@ -1,5 +1,10 @@
 --!strict
 local Farm = {}
+Farm.price = 340
+Farm.spec = table.freeze({
+    model="Vektor M1", cpu="Orbis 4C", gpu="Flux G8 · 8 GB",
+    ram="16 GB", disk="512 GB SSD", psu="650 W",
+})
 local function machine()
     return {on=false, turbo=false, heat=25, age=0, dirty=false, trip=false}
 end
@@ -32,10 +37,18 @@ function Farm.tariff(s: State): number
     return if s.seconds % 300 >= 240 then 60 else 20
 end
 
+function Farm.watts(pc: typeof(machine())): number
+    return if pc.turbo then 500 else 200
+end
+
+function Farm.output(pc: typeof(machine())): number
+    if not pc.on then return 0 end
+    return (if pc.turbo then 3 else 2) * (if pc.heat >= 80 then 0.5 else 1)
+end
+
 local function rates(pc: typeof(machine()), tariff: number): (number, number)
-    local coins = if pc.turbo then 3 else 2
     -- Учитываем половинную производительность и расход без округления на тиках.
-    return coins * (if pc.heat >= 80 then 1 else 2), tariff * (if pc.turbo then 5 else 2)
+    return Farm.output(pc)*2, tariff * (Farm.watts(pc)/100)
 end
 
 -- stock измеряется в 1/120 монеты, cash в 1/600 рубеля.
@@ -58,6 +71,13 @@ function Farm.tick(s: State)
     s.seconds += 1
 end
 
+function Farm.purchase(s: State): boolean
+    if #s.pcs~=1 or s.cash<Farm.price*600 then return false end
+    s.cash-=Farm.price*600
+    table.insert(s.pcs,machine())
+    return true
+end
+
 function Farm.command(s: State, action: string, index: number)
     local pc = s.pcs[index]
     if action=="ru" or action=="en" then
@@ -66,9 +86,6 @@ function Farm.command(s: State, action: string, index: number)
         s.cash += s.stock*50
         s.stock=0
         s.sold=true
-    elseif action=="buy" and #s.pcs==1 and s.cash>=340*600 then
-        s.cash-=340*600
-        table.insert(s.pcs,machine())
     elseif pc then
         if action=="power" then
             if pc.on then pc.on=false
