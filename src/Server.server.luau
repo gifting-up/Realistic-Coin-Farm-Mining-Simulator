@@ -40,7 +40,8 @@ end
 -- screen: menu, walk, pause либо номер активного компьютера.
 local function send(p,a)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,if a.screen=="menu" then a.room.spawn.Position else nil)
+    event:FireClient(p,a.data,status,a.screen,if a.screen=="menu" then a.room.spawn.Position else nil,
+        if a.screen=="pause" then a.room.model else nil)
 end
 
 local function freeze(p,a)
@@ -122,12 +123,15 @@ event.OnServerEvent:Connect(function(p,action,index)
     a.requests+=1
     if action=="ready" then send(p,a); return end
     if action=="pause" and a.active then
+        a.pausedFrom=a.screen
         a.active=false
         a.screen="pause"
         freeze(p,a)
     elseif (action=="begin" and a.screen=="menu") or (action=="resume" and a.screen=="pause") then
         a.active=true
-        a.screen="walk"
+        local last=a.pausedFrom
+        a.screen=if type(last)=="number" and a.room.near(p,last) then last else "walk"
+        a.pausedFrom=nil
         freeze(p,a)
     elseif action=="ru" or action=="en" then
         Farm.command(a.data,action,1)

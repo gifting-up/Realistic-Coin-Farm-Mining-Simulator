@@ -10,11 +10,6 @@ assert(R.assess(10, 10, 0, true) == "solvent")
 assert(R.assess(0, 10, 0, false) == "recovery")
 assert(R.assess(0, 10, 10, true) == "recovery")
 assert(R.assess(0, 10, 9, true) == "report")
-assert(R.net(true, 20) == 20)
-assert(R.net(false, 20) == 16)
-assert(R.net(true, 60) == 0)
-assert(R.net(false, 60) == 8)
-
 local s=Farm.new()
 local pc=s.pcs[1]
 local function advance(n)
@@ -25,20 +20,20 @@ assert(s.cash==40*600 and not pc.on)
 act("buy")
 assert(#s.pcs==1)
 act("power")
-assert(Farm.net(s)==R.net(false,20))
+assert(Farm.net(s)==8)
 act("mode")
-assert(Farm.net(s)==R.net(true,20))
+assert(Farm.net(s)==11)
 advance(60)
-assert(s.stock==360 and s.cash==30*600)
+assert(s.stock==180 and s.cash==36*600)
 act("sell")
 act("sell")
-assert(s.cash==60*600 and s.stock==0 and s.sold)
+assert(s.cash==51*600 and s.stock==0 and s.sold)
 advance(30)
 assert(pc.dirty and pc.on)
 act("clean")
 assert(pc.dirty)
 advance(6)
-assert(pc.heat==80 and Farm.net(s)==5)
+assert(pc.heat==80 and Farm.net(s)==3.5)
 advance(10)
 assert(pc.trip and pc.heat==90 and not pc.on)
 local stock=s.stock
@@ -51,27 +46,27 @@ assert(s.stock==stock and pc.heat==69)
 act("power")
 assert(pc.on)
 advance(127)
-assert(Farm.tariff(s)==60 and Farm.net(s)==0)
+assert(Farm.tariff(s)==70 and Farm.net(s)==1)
 act("mode")
-assert(Farm.net(s)==8)
+assert(Farm.net(s)==3)
 advance(60)
 assert(Farm.tariff(s)==20)
 act("mode")
 local function maintain()
     if pc.dirty then act("power"); act("clean"); act("power") end
-    if Farm.tariff(s)==60 and pc.turbo or Farm.tariff(s)==20 and not pc.turbo then act("mode") end
+    if Farm.tariff(s)==70 and pc.turbo or Farm.tariff(s)==20 and not pc.turbo then act("mode") end
     advance(1)
     act("sell")
 end
-while s.cash<340*600 and s.seconds<2000 do maintain() end
+while s.cash<220*600 and s.seconds<2000 do maintain() end
 print("PC 02 purchased at second",s.seconds)
-assert(s.seconds<1300 and s.cash>=340*600)
+assert(s.seconds<1300 and s.cash>=220*600)
 local before=s.cash
 act("buy")
 assert(#s.pcs==1 and s.cash==before)
 assert(Farm.purchase(s))
 assert(not Farm.purchase(s))
-assert(#s.pcs==2 and s.cash==before-340*600)
+assert(#s.pcs==2 and s.cash==before-220*600)
 act("power",2)
 assert(s.pcs[2].on and s.pcs[1]~=s.pcs[2])
 act("power",3)
@@ -85,7 +80,7 @@ assert(not Farm.valid(nil) and not Farm.valid({}))
 other.pcs[1].heat=500
 assert(not Farm.valid(other))
 assert(R.inspection(false,true,1,3)=="violation")
-assert(s.cash==before-340*600)
+assert(s.cash==before-220*600)
 local resumed=table.clone(s)
 resumed.pcs={table.clone(s.pcs[1]),table.clone(s.pcs[2])}
 Farm.tick(resumed)
@@ -114,13 +109,40 @@ assert(Farm.net(legacy)==0 and legacy.stock==777 and spare.age==215)
 assert(Farm.install(legacy) and legacy.pcs[2]==spare and legacy.cash==381*600)
 assert(not Farm.install(legacy) and not Farm.purchase(legacy))
 assert(Farm.load(legacy) and legacy.reserve==nil and #legacy.pcs==2)
-assert(legacy.pcs[2].on and legacy.pcs[2].turbo and Farm.net(legacy)==20)
+assert(legacy.pcs[2].on and legacy.pcs[2].turbo and Farm.net(legacy)==18)
 local new=Farm.new()
 assert(not Farm.install(new) and not Farm.purchase(new))
-new.cash=340*600-1
+new.cash=220*600-1
 assert(not Farm.purchase(new))
 new.cash+=1
 assert(Farm.purchase(new) and new.cash==0 and #new.pcs==2)
 assert(Farm.load(new) and #new.pcs==2)
 new.reserve=spare
 assert(not Farm.load(new))
+
+-- Отдельная проверка четырёх вариантов каждого комплекта, включая пик тарифа.
+local farm=Farm.new()
+farm.cash=220*600
+assert(Farm.purchase(farm))
+for i,expected in {{8,11,3,1},{12,18,4.5,0.5}} do
+    local node=farm.pcs[i]
+    node.on=true
+    for k=1,4 do
+        farm.seconds=if k>2 then 240 else 0
+        node.turbo=k%2==0
+        assert(Farm.net(farm)==expected[k])
+    end
+    node.on=false
+end
+farm.seconds=239
+assert(Farm.remaining(farm)==1)
+farm.pcs[1].on=true
+farm.pcs[2].on=true
+farm.pcs[1].heat=80
+farm.pcs[1].dirty=true
+Farm.tick(farm)
+assert(farm.stock==6.5 and farm.cash==-110 and Farm.remaining(farm)==60)
+Farm.command(farm,"sell",1)
+assert(farm.cash==215 and farm.stock==0)
+Farm.command(farm,"sell",1)
+assert(farm.cash==215)

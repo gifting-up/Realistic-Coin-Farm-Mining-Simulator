@@ -21,9 +21,4 @@ function Rules.assess(cash: number, overdue: number, resale: number, reviewCompl
     return "report"
 end
 
-function Rules.net(turbo: boolean, tariff: number): number
-    if turbo then return 30 - tariff / 2 end
-    return 20 - tariff / 5
-end
-
 return Rules

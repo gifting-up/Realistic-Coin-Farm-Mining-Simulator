@@ -1,9 +1,24 @@
 --!strict
 local Farm = {}
-Farm.price = 340
-Farm.spec = table.freeze({
-    model="Vektor M1", cpu="Orbis 4C", gpu="Flux G8 · 8 GB",
-    ram="16 GB", disk="512 GB SSD", psu="650 W",
+Farm.price = 220
+Farm.coin = 10
+Farm.baseTariff = 20
+Farm.peakTariff = 70
+Farm.cycle = 300
+Farm.lowSeconds = 240
+
+-- Конфигурацию определяет место, поэтому формат сохранения 0.3 не меняется.
+Farm.specs = table.freeze({
+    table.freeze({
+        model="Vektor Mini", cpu="Orbis 2C", gpu="Flux S2 · 2 GB",
+        ram="4 GB", disk="128 GB SSD", psu="300 W",
+        eco=100, turbo=200, ecoRate=1, turboRate=1.5,
+    }),
+    table.freeze({
+        model="Vektor Core", cpu="Orbis 4C", gpu="Flux P4 · 4 GB",
+        ram="8 GB", disk="256 GB SSD", psu="450 W",
+        eco=150, turbo=350, ecoRate=1.5, turboRate=2.5,
+    }),
 })
 local function machine()
     return {on=false, turbo=false, heat=25, age=0, dirty=false, trip=false}
@@ -55,31 +70,44 @@ function Farm.install(s: State): boolean
 end
 
 function Farm.tariff(s: State): number
-    return if s.seconds % 300 >= 240 then 60 else 20
+    return if s.seconds % Farm.cycle >= Farm.lowSeconds then Farm.peakTariff else Farm.baseTariff
 end
 
-function Farm.watts(pc: typeof(machine())): number
-    return if pc.turbo then 500 else 200
+function Farm.remaining(s: State): number
+    local offset=s.seconds%Farm.cycle
+    return (if offset<Farm.lowSeconds then Farm.lowSeconds else Farm.cycle)-offset
 end
 
-function Farm.output(pc: typeof(machine())): number
+function Farm.watts(pc: typeof(machine()), index: number): number
     if not pc.on then return 0 end
-    return (if pc.turbo then 3 else 2) * (if pc.heat >= 80 then 0.5 else 1)
+    local spec=Farm.specs[index]
+    return if pc.turbo then spec.turbo else spec.eco
 end
 
-local function rates(pc: typeof(machine()), tariff: number): (number, number)
-    -- Учитываем половинную производительность и расход без округления на тиках.
-    return Farm.output(pc)*2, tariff * (Farm.watts(pc)/100)
+function Farm.output(pc: typeof(machine()), index: number): number
+    if not pc.on then return 0 end
+    local spec=Farm.specs[index]
+    return (if pc.turbo then spec.turboRate else spec.ecoRate) * (if pc.heat >= 80 then 0.5 else 1)
+end
+
+-- Прогноз за минуту. 60 секунд игры соответствуют часу работы.
+function Farm.forecast(s: State): (number, number)
+    local coins,watts=0,0
+    for i,pc in s.pcs do
+        coins+=Farm.output(pc,i)
+        watts+=Farm.watts(pc,i)
+    end
+    return coins*Farm.coin, watts*Farm.tariff(s)/1000
 end
 
 -- stock измеряется в 1/120 монеты, cash в 1/600 рубеля.
 function Farm.tick(s: State)
     local tariff = Farm.tariff(s)
-    for _, pc in s.pcs do
+    for i,pc in s.pcs do
         if pc.on then
-            local output, cost = rates(pc, tariff)
-            s.stock += output
-            s.cash -= cost
+            -- Половина деления при перегреве хранится точно, без округления на тике.
+            s.stock += Farm.output(pc,i)*2
+            s.cash -= Farm.watts(pc,i)*tariff/100
             pc.age += 1
             local target = if pc.dirty then 98 elseif pc.turbo then 74 else 53
             pc.heat += math.clamp(target-pc.heat,-2,1)
@@ -104,7 +132,7 @@ function Farm.command(s: State, action: string, index: number)
     if action=="ru" or action=="en" then
         s.lang=action
     elseif action=="sell" and s.stock>0 then
-        s.cash += s.stock*50
+        s.cash += s.stock*Farm.coin*5
         s.stock=0
         s.sold=true
     elseif pc then
@@ -121,13 +149,7 @@ function Farm.command(s: State, action: string, index: number)
     end
 end
 function Farm.net(s: State): number
-    local total = 0
-    for _,pc in s.pcs do
-        if pc.on then
-            local output,cost=rates(pc,Farm.tariff(s))
-            total += (50*output-cost)/10
-        end
-    end
-    return total
+    local gross,cost=Farm.forecast(s)
+    return gross-cost
 end
 return Farm
