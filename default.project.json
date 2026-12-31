@@ -2,14 +2,66 @@
   "name": "CoinFarm",
   "tree": {
     "$className": "DataModel",
-    "Lighting": {"$properties":{"Brightness":2.35,"ClockTime":14,"GlobalShadows":false,"Ambient":[0.48,0.55,0.64]}},
-    "Workspace":{"$properties":{"FallenPartsDestroyHeight":-50}},
-    "ReplicatedStorage":{"Farm":{"$path":"src/Farm.luau"},"TechShop":{"$path":"src/TechShop.luau"},"Radio":{"$path":"src/Radio.luau"},"FarmEvent":{"$className":"RemoteEvent"}},
-    "ServerScriptService": {
-      "BusinessRules": {"$path":"src/BusinessRules.luau"},
-      "Room": {"$path":"src/Room.luau"},
-      "Server": {"$path":"src/Server.server.luau"}
+    "Lighting": {
+      "$properties": {
+        "Brightness": 2.35,
+        "ClockTime": 14,
+        "GlobalShadows": false,
+        "Ambient": [
+          0.48,
+          0.55,
+          0.64
+        ]
+      }
     },
-    "StarterPlayer":{"StarterPlayerScripts":{"FarmOS":{"$path":"src/FarmOS.client.luau"}}}
+    "Workspace": {
+      "$properties": {
+        "FallenPartsDestroyHeight": -50
+      }
+    },
+    "ReplicatedStorage": {
+      "Farm": {
+        "$path": "src/Farm.luau"
+      },
+      "TechShop": {
+        "$path": "src/TechShop.luau"
+      },
+      "Radio": {
+        "$path": "src/Radio.luau"
+      },
+      "FarmEvent": {
+        "$className": "RemoteEvent"
+      },
+      "Transit": {
+        "$path": "src/Transit.luau"
+      },
+      "World": {
+        "$path": "src/World.luau"
+      },
+      "Route": {
+        "$path": "src/Route.luau"
+      }
+    },
+    "ServerScriptService": {
+      "BusinessRules": {
+        "$path": "src/BusinessRules.luau"
+      },
+      "Room": {
+        "$path": "src/Room.luau"
+      },
+      "Server": {
+        "$path": "src/Server.server.luau"
+      },
+      "Home": {
+        "$path": "src/Home.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "FarmOS": {
+          "$path": "src/FarmOS.client.luau"
+        }
+      }
+    }
   }
 }

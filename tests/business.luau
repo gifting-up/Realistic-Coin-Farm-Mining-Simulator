@@ -231,7 +231,7 @@ assert(Farm.status(prior06,"pc")=="owned" and Farm.status(prior06,"speaker")=="o
 -- Проверяем все позиции, включая повторную покупку, распаковку до стола и промежуточную продажу.
 local inventory=Farm.new()
 inventory.cash=2000*600
-assert(Farm.stationPrice==220 and #Farm.catalog==15 and Farm.ready(inventory,1))
+assert(Farm.stationPrice==220 and #Farm.catalog==16 and Farm.ready(inventory,1))
 assert(not Farm.purchase(inventory,"invalid") and not Farm.unpack(inventory,"speaker"))
 local total=0
 for _,item in Farm.catalog do
@@ -340,3 +340,26 @@ Farm.command(cooling,"repair",1)
 assert(hot.fault=="" and hot.services==2 and hot.age>0 and Farm.valid(cooling))
 hot.fault="missing"
 assert(not Farm.valid(cooling))
+
+-- Корзина проверяется и резервируется целиком. Покупки одного типа попадают в одну коробку.
+local parts=Farm.new()
+parts.cash=700*600
+assert(not Farm.order(parts,{gpu1=1,chair=1}) and not next(parts.boxes))
+assert(not Farm.order(parts,{psu1=1.5}) and not Farm.order(parts,{psu1=-2}))
+assert(not Farm.order(parts,{psu1=5}) and not Farm.order(parts,{gpu1=0/0}))
+assert(not Farm.order(parts,{gpu2=4,psu2=4}) and parts.held==0)
+assert(Farm.order(parts,{psu2=2,ram1=1,gpu1=2}) and parts.held==292*600)
+assert(not Farm.order(parts,{ram1=1,gpu2=1}) and not parts.boxes.gpu2)
+assert(Farm.load(parts) and Farm.unpack(parts,"gpu1") and parts.parts.gpu1==2)
+assert(Farm.load(parts) and Farm.unpack(parts,"ram1") and Farm.unpack(parts,"psu2"))
+assert(Farm.purchase(parts,"desk") and Farm.purchase(parts,"pc"))
+assert(Farm.unpack(parts,"desk") and Farm.unpack(parts,"pc"))
+assert(Farm.fit(parts,1,"gpu1") and Farm.fit(parts,2,"gpu1") and Farm.valid(parts))
+assert(Farm.inUse(parts,"gpu1")==2 and not Farm.order(parts,{gpu1=3}))
+assert(Farm.order(parts,{gpu1=2}) and Farm.load(parts) and Farm.unpack(parts,"gpu1"))
+assert(Farm.qty(parts.parts.gpu1)==4 and Farm.inUse(parts,"gpu1")==2)
+assert(not Farm.order(parts,{gpu1=1}) and Farm.load(parts))
+assert(Farm.purchase(parts,"lounge") and Farm.unpack(parts,"lounge") and parts.gear.lounge)
+assert(not parts.gear.chair and Farm.valid(parts))
+parts.clockShift=nil
+assert(Farm.load(parts) and parts.clockShift==0)

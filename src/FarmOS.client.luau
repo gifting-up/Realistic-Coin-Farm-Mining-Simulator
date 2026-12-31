@@ -210,7 +210,7 @@ menu.AnchorPoint=Vector2.new(0,0)
 local menuList=scroll(menu,280,300)
 local menuScale=Instance.new("UIScale",menuList)
 local version=text(menuList,18,3,200,20,11,muted)
-version.Text="ALPHA   v0.7"
+version.Text="ALPHA   v0.8"
 local wordmark=text(menuList,18,23,244,27,19,white)
 wordmark.RichText=true
 local subtitle=text(menuList,18,48,244,19,12,muted)
@@ -253,11 +253,12 @@ local function renderMenu()
     confirmReset.Modal=true
     confirmReset.Text=tr("Сбросить и начать","Reset and start")
     for _,button in menuOptions do button.Visible=menuTab=="settings" end
+    description.Size=UDim2.fromOffset(244,if menuTab=="help" then 143 else 95)
     description.Visible=menuTab=="help" or menuTab=="reset"
     description.Text=if menuTab=="reset" then tr("Стереть текущую ферму, покупки и монеты? Останутся один ПК, 40 Рб и твои настройки. Отменить сброс нельзя.",
         "Erase this farm, its purchases and coins? You will start with one PC and 40 Rb. Settings stay. This cannot be undone.")
-        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в «Финансах».\n4. Закажи стол и ПК в TechShop. Распакуй коробки на стеллаже.",
-        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Finance.\n4. Order a desk and PC in TechShop. Unpack boxes on the shelf.")
+        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в «Финансах».\n4. Закажи стол и ПК в TechShop. Распакуй коробки на стеллаже.\n5. За спиной — дверь домой и синий терминал трамвая T1.",
+        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Finance.\n4. Order a desk and PC in TechShop. Unpack boxes on the shelf.\n5. Turn around for the apartment door and the blue T1 terminal.")
 end
 
 local desktop=box(gui,"Frame",0,0,0,0,nil)
@@ -512,7 +513,7 @@ local function createTabs()
     local buttons={}
     local function labels()
         if app==3 then return {tr("Сводка","Overview"),tr("Счета","Bills"),tr("История","History")},financeTab end
-        if app==4 then return {tr("Каталог","Catalog"),tr("Доставка","Delivery"),tr("Сборка","Workbench")},shop.tab end
+        if app==4 then return {tr("Каталог","Catalog"),tr("Доставка","Delivery"),tr("Сборка","Workbench"),tr("Корзина","Cart")},shop.tab end
         if app==8 then
             local titles={tr("Обзор","Overview"),tr("Графики 01","Charts 01")}
             if data.pcs[2] then table.insert(titles,tr("Графики 02","Charts 02")) end
@@ -523,7 +524,7 @@ local function createTabs()
         end
         return {},0
     end
-    for i=1,3 do
+    for i=1,4 do
         local b=text(window,0,0,102,36,14,white,tile)
         b.Name="Tab"..i
         local line=solid(b,6,33,1,3,mint)
@@ -544,7 +545,7 @@ local function createTabs()
     return function(w)
         local labelsNow,active=labels()
         local current=#labelsNow
-        local separate=w<535 and current>0
+        local separate=(w<535 or (current==4 and w<620)) and current>0
         local begin=if separate then 6 else math.min(200,w*0.27)
         local space=if separate then w-12 else w-100-begin
         local each=math.min(144,space/math.max(1,current))
@@ -595,14 +596,14 @@ local function resize()
     preview.Size=UDim2.fromOffset(width,width/1.76)
     preview.Position=UDim2.fromOffset(w-pw/2,ph/2)
     frameCamera(w,h,w-pw/2,ph/2,width,width/1.76)
-    local count=if screen==2 then 3 else 8
+    local count=if screen==2 then 4 else 8
     -- На коротком экране оставляем место справа под баланс и прокручиваем ярлыки.
     local columns=math.min(math.ceil(count/math.max(1,math.floor((h-42)/55))),math.max(1,math.floor((w-173)/72)))
     icons.Position=UDim2.fromOffset(6,4)
     icons.Size=UDim2.fromOffset(72*columns+4,h-42)
     icons.CanvasSize=UDim2.fromOffset(0,math.ceil(count/columns)*55)
     for i,button in shortcuts do
-        local n=if screen==2 and i==5 then 2 else i-1
+        local n=if screen==2 and i==5 then 2 elseif screen==2 and i==8 then 3 else i-1
         button.Position=UDim2.fromOffset(n%columns*72,math.floor(n/columns)*55)
         launches[i].Position=UDim2.fromOffset(8,42+44*n)
     end
@@ -664,9 +665,10 @@ game:GetService("RunService"):BindToRenderStep("WorkshopBounds",Enum.RenderPrior
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root or not current then return end
     local pos=current.CFrame.Position-spawnPosition
-    if math.abs(pos.X)<=15.06 and pos.Y>=0.58 and pos.Y<=12.95 and pos.Z>=-14.54 and pos.Z<=9.02 then return end
+    local rear=if root.Position.Z-spawnPosition.Z>4.5 then 33.08 else 9.02
+    if math.abs(pos.X)<=15.06 and pos.Y>=0.58 and pos.Y<=12.95 and pos.Z>=-14.54 and pos.Z<=rear then return end
     local focus=root.Position-spawnPosition
-    local origin=Vector3.new(math.clamp(focus.X,-14.9,14.9),math.clamp(focus.Y+1.4,1,12.7),math.clamp(focus.Z,-14.4,8.9))
+    local origin=Vector3.new(math.clamp(focus.X,-14.9,14.9),math.clamp(focus.Y+1.4,1,12.7),math.clamp(focus.Z,-14.4,rear-0.1))
     local delta=pos-origin
     local t=1
     local function limit(start,d,low,high)
@@ -675,7 +677,7 @@ game:GetService("RunService"):BindToRenderStep("WorkshopBounds",Enum.RenderPrior
     end
     limit(origin.X,delta.X,-15.06,15.06)
     limit(origin.Y,delta.Y,0.58,12.95)
-    limit(origin.Z,delta.Z,-14.54,9.02)
+    limit(origin.Z,delta.Z,-14.54,rear)
     local newPosition=spawnPosition+origin+delta*t
     current.CFrame=current.CFrame+(newPosition-current.CFrame.Position)
 end)
@@ -886,7 +888,7 @@ local function createBrowser()
             article.Text=string.format(tr("Сейчас %d Рб/кВт·ч. До смены тарифа %d с. При высоком тарифе сравни режимы.","Now %d Rb/kWh. Rate changes in %d s. Compare modes at peak rates."),Farm.tariff(data),Farm.remaining(data))
             open.Text=tr("Открыть финансы","Open Finance")
         elseif id==2 then
-            article.Text=string.format(tr("Системный блок Vektor Core — %d Рб. Колонка Pulse S1 — %d Рб. Стол и периферия отдельно. Коробки ждут на стеллаже.","Vektor Core tower — %d Rb. Pulse S1 speaker — %d Rb. Furniture and peripherals sold separately. Unpack boxes on the shelf."),Farm.price,Farm.speakerPrice)
+            article.Text=string.format(tr("Системный блок Vektor Core — %d Рб. Колонка Pulse S1 — %d Рб. Стол и периферия отдельно. Коробки ждут на стеллаже.","Vektor Core tower — %d Rb. Pulse S1 speaker — %d Rb. Furniture and peripherals sold separately. Unpack boxes on the shelf.\n5. Turn around for the apartment door and the blue T1 terminal."),Farm.price,Farm.speakerPrice)
             open.Text=tr("Перейти в TechShop","Visit TechShop")
         elseif id==3 then
             article.Text=tr("Riverlight, Blue Tram и After Rain. Для прослушивания нужна колонка Pulse S1.","Riverlight, Blue Tram and After Rain. Listen with a Pulse S1 speaker.")
@@ -938,11 +940,12 @@ local function createManager()
         local machine={title=section(pane),state=rows(pane,4),
             inspect=text(pane,10,158,188,45,15,white,tile),stop=text(pane,206,158,188,45,15,ink,coral)}
         machine.inspect.Activated:Connect(function()
+            if screen==2 and i==1 then return end
             if not data.pcs[i] then navigate(4,1,"pc"); return end
             selected=i
             navigate(1)
         end)
-        machine.stop.Activated:Connect(function() event:FireServer("stop",i) end)
+        machine.stop.Activated:Connect(function() if screen==1 or screen==i then event:FireServer("stop",i) end end)
         panels[i]=machine
     end
     return function()
@@ -952,7 +955,10 @@ local function createManager()
             local pc=data.pcs[i]
             m.title.Text=Farm.specs[i].model
             m.inspect.Text=if pc then tr("Управление","Controls") else "TechShop"
-            m.stop.Interactable=pc~=nil and pc.on
+            local localAccess=screen==1 or screen==i
+            m.inspect.Interactable=localAccess
+            if not localAccess then m.inspect.Text=tr("Только просмотр","Read only") end
+            m.stop.Interactable=localAccess and pc~=nil and pc.on
             m.stop.BackgroundColor3=if m.stop.Interactable then coral else muted
             m.stop.Text=tr("Остановить","Stop")
             local keys={tr("Процесс","Process"),tr("Добыча","Output"),tr("Питание","Power"),tr("Температура","Temperature")}
@@ -1026,7 +1032,7 @@ update=function()
     close.Text=tr("Выйти","Exit")
     local names={tr("Управление","Controls"),tr("Параметры","Specs"),tr("Финансы","Finance"),"TechShop",tr("Настройки","Settings"),tr("Музыка","Music"),tr("Браузер","Browser"),tr("Диспетчер","Task Manager")}
     for i,button in shortcuts do
-        button.Visible=main or i<=2 or i==5
+        button.Visible=main or i<=2 or i==5 or i==8
         captions[i].Text=names[i]
         launches[i].Visible=button.Visible
         entries[i].Text=names[i]
@@ -1041,11 +1047,12 @@ update=function()
     if app==0 then return end
     title.Text=names[app]
     title.TextColor3=tone(iconColors[app])
+    if app==4 then shop.show(data) end
     layoutTabs(math.max(gui.AbsoluteSize.X,240))
     body.Visible=app~=4
     shop.root.Visible=app==4
     if app>=6 then renderExtras(); return end
-    if app==4 then shop.show(data); return end
+    if app==4 then return end
     if app==3 then renderFinance(); return end
     if app==5 then
         settingTitle.Text=tr("Интерфейс","Interface")
@@ -1091,7 +1098,7 @@ update=function()
         {pc.heat.." °C",watts.." W",string.format("%g ISK/%s",Farm.output(pc,selected),tr("мин","min")),pc.age..tr(" с"," s"),math.floor(pc.wear).."%"})
 end
 navigate=function(id,tab,sku)
-    if screen==2 and id>2 and id~=5 then return end
+    if screen==2 and id>2 and id~=5 and id~=8 then return end
     if id==4 then shop.open(tab,sku) end
     if id==8 then historyUI.tab=1 end
     if id==3 then financeTab=1 end
@@ -1121,6 +1128,7 @@ confirmReset.Activated:Connect(function()
     local token=resetToken
     resetToken=nil
     confirmReset.Visible=false
+    shop.reset()
     event:FireServer("newGame",token)
 end)
 assemble.Activated:Connect(function()
@@ -1156,7 +1164,7 @@ local function togglePause()
     event:FireServer(if screen=="pause" then "resume" else "pause")
 end
 guiService.MenuOpened:Connect(function()
-    if screen=="walk" or type(screen)=="number" then event:FireServer("pause") end
+    if screen=="walk" or screen=="ride" or screen=="sleep" or type(screen)=="number" then event:FireServer("pause") end
 end)
 pause.Activated:Connect(togglePause)
 osPause.Activated:Connect(togglePause)
@@ -1176,7 +1184,104 @@ for button,command in {[power]="power",[mode]="mode",[clean]="clean",[sell]="sel
         event:FireServer(action,if command=="sell" then 1 else selected)
     end)
 end
-event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter)
+-- Вид из кабины локален. Аватар остаётся у терминала, соседние мастерские недоступны.
+local function createPanorama()
+    local route=require(shared:WaitForChild("Route"))
+    local transit=require(shared:WaitForChild("Transit"))
+    local world=require(shared:WaitForChild("World"))
+    local timeLabel=centered(text(gui,0,0,88,31,16,white))
+    timeLabel.Name="LocalTime"
+    timeLabel.Position=UDim2.new(1,-93,0,49)
+    outline(timeLabel)
+    local leave=text(gui,0,0,146,42,14,white,ink)
+    leave.Name="ReturnFromTrip"
+    leave.Position=UDim2.new(1,-152,1,-50)
+    local view=text(gui,6,0,146,42,14,white,ink)
+    view.Position=UDim2.new(0,6,1,-50)
+    local message=centered(text(gui,0,0,0,48,17,white, nil))
+    message.Size=UDim2.new(1,-16,0,48)
+    message.Position=UDim2.fromOffset(8,4)
+    outline(message)
+    timeLabel.Visible,leave.Visible,view.Visible,message.Visible=false,false,false,false
+    local tick,seconds
+    local started=false
+    local bedLeft=0
+    local chase=false
+    local previous
+    local function refresh(waitTime,stop)
+        if screen=="ride" then
+            local destination=if stop==1 then "Ufer" else "Berg"
+            message.Text=if waitTime>0 then "T1   ·   "..destination.."   ·   "..tr("Отправление через ","Departs in ")..math.ceil(waitTime)..tr(" с"," s")
+                else "T1   ·   "..tr("Следующая остановка ","Next stop ")..(if stop==1 then "Berg" else "Ufer")
+            view.Text=if chase then tr("Из салона","Inside") else tr("Снаружи","Outside")
+        elseif screen=="sleep" then
+            message.Text=tr("Сон до 07:00   ·   ","Sleeping until 07:00   ·   ")..math.max(0,math.ceil(bedLeft))..tr(" с"," s")
+        end
+    end
+    view.Activated:Connect(function() chase=not chase end)
+    leave.Activated:Connect(function()
+        if screen=="ride" or screen=="sleep" then event:FireServer("close") end
+    end)
+    local function sync(left)
+        if not started then
+            started=true
+            -- Ошибка декораций не должна блокировать вход, паузу и загрузку FarmOS.
+            local ok,result=pcall(world.new,spawnPosition,route,transit,game:GetService("Lighting"),workspace.Terrain)
+            if ok then tick=result else warn("Tsyuriz",result) end
+        end
+        local secondsNow=data.seconds
+        if not seconds or seconds<secondsNow or seconds>secondsNow+1.5 then seconds=secondsNow end
+        bedLeft=left or 0
+        if screen=="ride" and previous=="walk" then chase=false end
+        previous=screen
+        timeLabel.Visible=screen=="walk"
+        view.Visible=screen=="ride"
+        leave.Visible=screen=="sleep" or view.Visible
+        message.Visible=leave.Visible
+        leave.Text=if screen=="sleep" then tr("Проснуться","Wake up") else tr("В гараж","Return to garage")
+    end
+    local delta=0
+    game:GetService("RunService").RenderStepped:Connect(function(dt)
+        if not data or not seconds then return end
+        local awake=screen~="menu" and screen~="pause" and screen~="sleep"
+        if awake then seconds=math.min(seconds+dt,data.seconds+1.4) end
+        if screen=="sleep" then bedLeft-=dt end
+        if type(screen)=="number" then return end
+        delta+=dt
+        if screen~="ride" and delta<1/30 then return end
+        delta=0
+        local minutes=math.floor(route.minutes(seconds,data.clockShift))
+        timeLabel.Text=string.format("%02d:%02d",math.floor(minutes/60),minutes%60)
+        local cab,stop,waitTime
+        if tick then cab,stop,waitTime=tick(seconds,data.clockShift) end
+        local camera=workspace.CurrentCamera
+        if not camera then return end
+        if screen=="ride" then
+            if not cab then
+                message.Text=tr("Поездка недоступна","Trip unavailable")
+                return
+            end
+            camera.FieldOfView=74
+            if chase then
+                -- Камера идёт вдоль маршрута и обходит дома на крутых поворотах.
+                local s=route.tram(seconds)
+                local x,z=route.point(s-9.8)
+                local eye=spawnPosition+Vector3.new(x,9.5,z-3)
+                camera.CFrame=CFrame.lookAt(eye,cab.Position+Vector3.new(0,1.3,0))
+            else
+                camera.CFrame=cab*CFrame.new(0,2.28,-2.62)
+            end
+        elseif screen=="sleep" then
+            camera.FieldOfView=66
+            camera.CFrame=CFrame.lookAt(spawnPosition+Vector3.new(-6.3,9.3,22.4),spawnPosition+Vector3.new(-10.7,2.8,29))
+        end
+        refresh(waitTime,stop)
+    end)
+    return sync
+end
+local syncWorld=createPanorama()
+
+event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft)
     if screen~=nextScreen then
         lastActionTime=-1
         local resuming=screen=="pause" and type(nextScreen)=="number"
@@ -1192,13 +1297,14 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
     end
     local changed=not data or (#data.pcs~=#snapshot.pcs or data.speaker~=snapshot.speaker)
     data,status,screen,spawnPosition=snapshot,storage,nextScreen,spawn
+    if snapshot.lang~="" then lang=snapshot.lang end
+    syncWorld(sleepLeft)
     historyUI.sample(data)
     if not data.pcs[2] and historyUI.tab==3 then historyUI.tab=1 end
-    radio:sync(if data.speaker then emitter else nil,data.volume,screen=="pause" or screen=="menu")
+    radio:sync(if data.speaker then emitter else nil,data.volume,screen=="pause" or screen=="menu" or screen=="sleep")
     resetToken=token
     if token then menuTab="reset" elseif menuTab=="reset" then menuTab="home" end
     if changed then body.CanvasPosition=Vector2.zero end
-    if snapshot.lang~="" then lang=snapshot.lang end
     update()
     if changed then resize() end
 end)

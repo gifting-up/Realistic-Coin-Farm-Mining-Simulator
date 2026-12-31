@@ -58,6 +58,7 @@ local function one(key,value)
     return hits[1]
 end
 -- RADIO_SOURCE
+-- HOME_SOURCE
 -- SHOP_SOURCE
 -- ROOM_SOURCE
 local data=Farm.new()
@@ -65,19 +66,19 @@ local opened
 local room
 room=Room.new(1,function(_,id) opened=id end,function(_,id)
     if Farm.unpack(data,id) then room.update(data) end
-end,Farm,"ru-RU")
+end,Farm,"ru-RU",Home)
 room.update(data)
-assert(one("Name","Tram") and one("Name","ClockTower") and one("Name","Launch"))
+assert(one("Name","Bedroom") and one("Name","Kitchen") and one("Name","Toilet"))
 assert(one("Name","Lumbar") and one("Name","LiftGrip") and one("Name","DPI"))
 assert(one("Name","SidePanel").Size.Y>4.3 and #find("Name","GPUBlade")==6)
 assert(not room.speaker() and #find("Name","PulseS1")==0)
 assert(#find("Name","GarageDoor")==1 and #find("Name","Shelf")==1)
 assert(#find("Name","PC02")==0 and #find("Name","Case")==1)
-assert(#find("Name","Monitor")==1 and #find("ClassName","ProximityPrompt")==1)
+assert(#find("Name","Monitor")==1 and #find("ActionText","FarmOS")==1)
 local root={Position=v(-4,3,-6)}
 local player={Character={FindFirstChild=function() return root end},LocaleId="ru",WaitForChild=function() return {} end}
 assert(room.near(player,1) and not room.near(player,"shop") and not room.near(player,2))
-local terminal=one("ClassName","ProximityPrompt")
+local terminal=one("ActionText","FarmOS")
 assert(terminal.RequiresLineOfSight and terminal.ObjectText=="")
 root.Position=v(-4,-0.5,-8)
 assert(room.outside(player) and not room.near(player,1))
@@ -90,18 +91,18 @@ root.Position=v(-4,3,-11)
 assert(not room.near(player,1))
 root.Position=v(-4,3,-6)
 assert(not room.outside(player))
-assert(#find("ClassName","Seat")==1 and #find("Name","OldTower")==2)
-assert(#find("Name","CoolerBlade")==7 and #find("Name","MemoryChip")==4)
+assert(#find("ClassName","Seat")==1 and one("Name","SlidingDoor"))
+assert(#find("Name","CoolerBlade")==7 and #find("Name","MemoryChip")==8)
 terminal.Triggered.fire(player)
 assert(opened==1)
 assert(#find("ActionText","TechShop")==0)
 assert(one("Name","SidePanel").Material=="Metal")
 assert(one("Name","CaseGlass").Material=="Glass" and one("Name","CaseGlass").Transparency>0)
 for _,name in {"GPU","CPU","Cooler","PSU","SSD","Mainboard"} do one("Name",name) end
-assert(#find("Name","RAM")==1 and #find("Name","GPU_Fan")==1)
+assert(#find("Name","RAM")==2 and #find("Name","GPU_Fan")==1)
 assert(#find("Name","Keycap")>50 and #find("Name","MouseButton")==2)
 assert(#find("Name","ScrollWheel")==1 and #find("Name","MonitorButton")==4)
-assert(#find("Name","AirVent")==0 and #find("Name","FanBlade")==7)
+assert(#find("Name","AirVent")==0 and #find("Name","FanBlade")==21)
 local mainWidth=one("Name","Monitor").Size.x
 local input={InputBegan=signal()}
 local prompts={}
@@ -111,8 +112,8 @@ function event:FireServer(action,index,sku)
     lastAction,lastIndex,lastSKU=action,index,sku
     if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3)) end
 end
-local shared={WaitForChild=function(_,key) return if key=="Farm" then Farm elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
-local services={StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
+local shared={WaitForChild=function(_,key) return if key=="Farm" then Farm elseif key=="World" then {new=function() return function() return setmetatable({Position=v(8,2,-32)},meta),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
+local services={StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
 local task={wait=function() end}
@@ -271,7 +272,7 @@ end
 click("TechShop")
 assert(shown("Каталог") and shown("Доставка") and shown("Сборка"))
 assert(shown("Не хватает 100.00 Рб"))
-assert(#Farm.catalog==15 and visible(one("Name","ShopSearch")))
+assert(#Farm.catalog==16 and visible(one("Name","ShopSearch")))
 enterQuery("ВИДЕОКАРТА")
 assert(visible(one("Name","Product_gpu2")) and not visible(one("Name","Product_desk")))
 product("gpu2")
@@ -344,7 +345,7 @@ for _,id in {"keyboard","mouse","monitor","chair"} do unpackFromShelf(id) end
 room.update(data)
 assert(Farm.ready(data,2) and #find("Name","PC02")==1 and #find("Name","Monitor")==2)
 assert(#find("ActionText","FarmOS")==2 and #find("ClassName","Seat")==2)
-assert(#find("Name","RAM")==3 and #find("Name","GPU_Fan")==3)
+assert(#find("Name","RAM")==4 and #find("Name","GPU_Fan")==3)
 assert(#find("Name","Keycap")>120 and #find("Name","MouseButton")==4)
 assert(#find("Name","AirVent")==11 and find("Name","Monitor")[2].Size.x>mainWidth)
 screen(1)
@@ -494,8 +495,17 @@ local gui=one("Name","FarmOS")
 gui.AbsoluteSize={X=640,Y=300}
 data.lang="en"
 screen(2)
-assert(not visible(one("Name","Shortcut6")) and not visible(one("Name","Shortcut7")) and not visible(one("Name","Shortcut8")))
+assert(not visible(one("Name","Shortcut6")) and not visible(one("Name","Shortcut7")) and visible(one("Name","Shortcut8")))
 assert(not visible(one("Name","Shortcut4")) and not visible(one("Name","Shortcut3")))
+click("Task Manager")
+assert(shown("Read only") and shown("Charts 01") and shown("Charts 02"))
+click("Charts 02")
+assert(visible(one("Name","PowerChart")))
+click("Overview")
+click("Controls")
+click("Start")
+assert(lastAction=="power" and lastIndex==2)
+click("×")
 click("Controls")
 assert(not visible(hud) and not visible(one("Name","Launcher")))
 click("Start")
@@ -550,3 +560,48 @@ assert(oldSpeaker.destroyed and not room.speaker())
 data=Farm.new()
 screen("walk")
 assert(sound.destroyed and #find("ClassName","Sound")==7)
+
+-- Отдельная корзина компонентов и доступность кресла для основного ПК.
+screen(1)
+click("TechShop")
+assert(shown("Cart") and shown("Catalog") and shown("Delivery") and shown("Workbench"))
+enterQuery("chair")
+assert(visible(one("Name","Product_lounge")) and visible(one("Name","Product_chair")))
+enterQuery("")
+data.cash=1200*600
+screen(1)
+product("gpu1")
+click("+ Cart")
+one("Name","AddToCart").Activated.fire()
+assert(shown("In cart ×2"))
+product("psu1")
+click("+ Cart")
+click("Cart")
+assert(visible(one("Name","Product_gpu1")) and not visible(one("Name","Product_lounge")))
+click("Order all")
+click("Confirm  ·  198 Rb")
+assert(lastAction=="order" and lastIndex.gpu1==2 and lastIndex.psu1==1)
+assert(Farm.order(data,lastIndex))
+screen(1)
+assert(shown("Box ×2") and shown("Box ×1"))
+screen("walk")
+screen("ride")
+assert(visible(one("Name","ReturnFromTrip")))
+local camera=workspace.CurrentCamera
+services.RunService.RenderStepped.fire(0.05)
+assert(camera.CameraType=="Scriptable" and camera.FieldOfView==74 and not prompts.Enabled)
+click("Outside")
+services.RunService.RenderStepped.fire(0.05)
+assert(camera.CFrame[1].Y==9.5 and shown("Inside"))
+click("Return to garage")
+assert(lastAction=="close")
+screen("walk")
+assert(camera.CameraType=="Custom" and camera.FieldOfView==70 and prompts.Enabled)
+screen("sleep")
+services.RunService.RenderStepped.fire(0.05)
+assert(camera.CameraType=="Scriptable" and camera.FieldOfView==66 and camera.CFrame[1].Z>20)
+click("Wake up")
+assert(lastAction=="close")
+screen("walk")
+assert(not visible(one("Name","ReturnFromTrip")))
+assert(camera.CameraType=="Custom" and camera.FieldOfView==70 and prompts.Enabled)

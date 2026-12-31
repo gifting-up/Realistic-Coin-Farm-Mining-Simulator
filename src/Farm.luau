@@ -71,6 +71,9 @@ local catalog: {Item} = {
     {id="psu2", kind="psu", name="Volt 650", price=55, capacity=650,
         ru="Блок питания 650 Вт для обоих ПК. Допускает нагрузку до 541 Вт в Турбо с запасом 20%. Подходит для Flux X8.",
         en="650 W power supply for either PC. Supports up to 541 W in Turbo with 20% reserve. Suitable for Flux X8."},
+    {id="lounge",kind="gear",name="Forma Air",price=20,
+        ru="Кресло для ПК 01 с высокой спинкой, мягким подголовником и новой обивкой. Заменяет стартовое кресло. Не влияет на добычу.",
+        en="High-back chair with a padded headrest for PC 01. Replaces the starter chair. No mining bonus."},
 }
 local byId: {[string]:Item}={}
 local slots: {[string]:boolean}={gpu=true, cpu=true, ram=true, psu=true}
@@ -81,12 +84,12 @@ Farm.stationPrice=0
 for _,item in catalog do
     byId[item.id]=item
     table.freeze(item)
-    if item.kind=="gear" and item.id~="speaker" then Farm.stationPrice+=item.price end
+    if item.kind=="gear" and item.id~="speaker" and item.id~="lounge" then Farm.stationPrice+=item.price end
 end
 Farm.catalog=table.freeze(catalog)
 Farm.byId=table.freeze(byId)
 
-type Owned = {[string]:boolean}
+type Owned = {[string]:boolean|number}
 type Installed = {[string]:string}
 type Sale = {time:number, gross:number, power:number, rent:number, orders:number, net:number, balance:number}
 local function machine()
@@ -96,7 +99,7 @@ end
 type Machine = typeof(machine())
 
 function Farm.new()
-    return {speaker=false,volume=80,rent=0,history={} :: {Sale},
+    return {clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
         boxes={} :: Owned, gear={} :: Owned, parts={} :: Owned,
         cash=24000, stock=0, seconds=0, sold=false, repaired=false,
         lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: Machine?}
@@ -150,6 +153,18 @@ function Farm.compatible(pc:Machine?,index:number,sku:string):(boolean,string)
     return checkParts(index,parts)
 end
 
+-- Профили 0.7 используют true для одной единицы. В партии храним число.
+function Farm.qty(value:any):number
+    return if value==true then 1 elseif type(value)=="number" then value else 0
+end
+function Farm.inUse(s:State,sku:string):number
+    local n=0
+    local slot=byId[sku].kind
+    for _,other in s.pcs do
+        if other.parts[slot]==sku then n+=1 end
+    end
+    return n
+end
 function Farm.canFit(s:State,index:number,sku:string):(boolean,string)
     local pc=s.pcs[index]
     if not pc then return false,"missing" end
@@ -157,9 +172,7 @@ function Farm.canFit(s:State,index:number,sku:string):(boolean,string)
     if not slot or (slot~=sku and not s.parts[sku]) then return false,"stock" end
     if (pc.parts[slot] or slot)==sku then return false,"same" end
     if pc.on then return false,"on" end
-    for _,other in s.pcs do
-        if other.parts[slot]==sku then return false,"used" end
-    end
+    if sku~=slot and Farm.inUse(s,sku)>=Farm.qty(s.parts[sku]) then return false,"used" end
     return Farm.compatible(pc,index,sku)
 end
 
@@ -183,13 +196,13 @@ end
 function Farm.status(s:State,sku:string):string
     if not byId[sku] then return "unknown" end
     if s.boxes[sku] then return "boxed" end
-    if s.reserve and byId[sku].kind=="gear" and sku~="speaker" then return "reserved" end
+    if s.reserve and byId[sku].kind=="gear" and sku~="speaker" and sku~="lounge" then return "reserved" end
     if s.gear[sku] or s.parts[sku] or (sku=="pc" and s.pcs[2]) or (sku=="speaker" and s.speaker) then return "owned" end
     return "available"
 end
 
 -- Старые профили могли не иметь отдельных полей периферии и технического обслуживания.
-local function validMachine(pc:any,index:number,owned:Owned,used:Owned):boolean
+local function validMachine(pc:any,index:number,owned:Owned,used:{[string]:number}):boolean
     if type(pc)~="table" then return false end
     for key,default in machine() :: {[string]:any} do
         local optional=key=="parts" or key=="wear" or key=="fault" or key=="services"
@@ -199,8 +212,8 @@ local function validMachine(pc:any,index:number,owned:Owned,used:Owned):boolean
     if (pc.wear or 0)<0 or (pc.wear or 0)>100 or (pc.services or 0)<0 then return false end
     if pc.parts then
         for slot,sku in pc.parts do
-            if not slots[slot] or not owned[sku] or byId[sku].kind~=slot or used[sku] then return false end
-            used[sku]=true
+            if not slots[slot] or not owned[sku] or byId[sku].kind~=slot or (used[sku] or 0)>=Farm.qty(owned[sku]) then return false end
+            used[sku]=(used[sku] or 0)+1
         end
         if not checkParts(index,pc.parts) then return false end
     end
@@ -210,7 +223,7 @@ end
 function Farm.valid(value:any):boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() :: {[string]:any} do
-        local optional=key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
+        local optional=key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
             or key=="rent" or key=="history" or key=="speaker" or key=="volume"
             or key=="boxes" or key=="parts" or key=="gear"
         if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
@@ -228,19 +241,22 @@ function Farm.valid(value:any):boolean
     end
     if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
+    if (value.clockShift or 0)%1~=0 or (value.clockShift or 0)<0 or (value.clockShift or 0)>=1440 then return false end
     local installed=value.gear or {}
     local owned=value.parts or {}
     for id,flag in installed do
-        if flag~=true or not table.find(gear,id) or value.reserve then return false end
+        if flag~=true or (id~="lounge" and (not table.find(gear,id) or value.reserve)) then return false end
         if onDesk[id] and not installed.desk then return false end
     end
     for id,flag in owned do
-        if flag~=true or not byId[id] or byId[id].kind=="gear" then return false end
+        if Farm.qty(flag)<1 or Farm.qty(flag)>4 or Farm.qty(flag)%1~=0 or not byId[id] or byId[id].kind=="gear" then return false end
     end
     for id,flag in (value.boxes or {}) do
-        if flag~=true or not byId[id] or installed[id] or owned[id] then return false end
+        if not byId[id] or installed[id] then return false end
+        if byId[id].kind=="gear" and flag~=true then return false end
+        if Farm.qty(flag)<1 or Farm.qty(flag)%1~=0 or Farm.qty(flag)+Farm.qty(owned[id])>4 then return false end
         if id=="speaker" and value.speaker or id=="pc" and value.pcs[2] then return false end
-        if value.reserve and byId[id].kind=="gear" and id~="speaker" then return false end
+        if value.reserve and byId[id].kind=="gear" and id~="speaker" and id~="lounge" then return false end
     end
     local used={}
     for i=1,#value.pcs do
@@ -267,6 +283,7 @@ function Farm.load(value:any):State?
     value.rent=value.rent or 0
     value.history=value.history or {}
     value.speaker=value.speaker or false
+    value.clockShift=value.clockShift or 0
     value.volume=value.volume or 80
     value.due=value.due or 0
     value.held=value.held or 0
@@ -380,6 +397,21 @@ function Farm.purchase(s:State,sku:string):boolean
     return true
 end
 
+-- Единый резерв для всей корзины. Отклоняем весь заказ при неверном товаре.
+function Farm.order(s:State,bag:any):boolean
+    if type(bag)~="table" or not next(bag) then return false end
+    local cost=0
+    for id,n in bag do
+        if type(id)~="string" or not byId[id] or byId[id].kind=="gear" then return false end
+        if type(n)~="number" or n%1~=0 or n<1 or n+Farm.qty(s.parts[id])>4 or s.boxes[id] then return false end
+        cost+=n*byId[id].price*600
+    end
+    if Farm.available(s)<cost then return false end
+    s.held+=cost
+    for id,n in bag do s.boxes[id]=n end
+    return true
+end
+
 function Farm.unpack(s:State,sku:string):boolean
     if not s.boxes[sku] or not byId[sku] then return false end
     if onDesk[sku] and not s.gear.desk then return false end
@@ -391,7 +423,7 @@ function Farm.unpack(s:State,sku:string):boolean
     elseif byId[sku].kind=="gear" then
         s.gear[sku]=true
     else
-        s.parts[sku]=true
+        s.parts[sku]=Farm.qty(s.parts[sku])+Farm.qty(s.boxes[sku])
     end
     s.boxes[sku]=nil
     return true

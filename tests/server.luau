@@ -30,7 +30,7 @@ local services={
     Players=Players,
     HttpService={GenerateGUID=function() return "alpha-test" end,JSONEncode=identity,JSONDecode=identity},
     DataStoreService={GetDataStore=function() return store end},
-    ReplicatedStorage={Farm=Farm,FarmEvent=event},
+    ReplicatedStorage={Route=Route,Farm=Farm,FarmEvent=event},
     RunService={Heartbeat=heartbeat,IsStudio=function() return false end}
 }
 local game={GameId=1,GetService=function(_,key) return services[key] end,BindToClose=function(self,fn) self.close=fn end}
@@ -40,7 +40,11 @@ local room={new=function(slot,interact,unpackItem,farm)
     assert(farm==Farm)
     stations[slot]=interact
     shelves[slot]=unpackItem
-    return {spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
+    return {apartment={
+        near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="sleep") end,
+        toggle=function(p) p.toggled=true end,
+        rest=function(p,state) p.sleeping=state end,
+    },spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
         home=function(p) p.far=false; p.outside=false; p.recovered=true end,
         outside=function(p) return p.outside end,
         nearBox=function(p,sku) return not p.far and p.data.boxes[sku] end,
@@ -328,5 +332,41 @@ owner.outside=true
 owner.recovered=false
 heartbeat.fire(0.1)
 assert(owner.recovered and not owner.root.Anchored)
+clock+=2
+owner.far=true
+stations[3](owner,"sleep")
+assert(owner.screen=="walk")
+owner.far=false
+stations[3](owner,"door")
+assert(owner.toggled and owner.screen=="walk")
+stations[3](owner,"sleep")
+assert(owner.sleeping and owner.screen=="sleep" and owner.root.Anchored)
+local atBed=owner.data.seconds
+heartbeat.fire(2)
+cmd(owner,"pause")
+heartbeat.fire(8)
+assert(owner.sleeping and owner.screen=="pause" and owner.data.seconds==atBed)
+cmd(owner,"resume")
+assert(owner.screen=="sleep")
+heartbeat.fire(4)
+assert(not owner.sleeping and not owner.root.Anchored and owner.screen=="walk")
+assert(owner.data.seconds==atBed and Route.minutes(atBed,owner.data.clockShift)==420)
+stations[3](owner,"ride")
+assert(owner.screen=="ride" and owner.root.Anchored)
+heartbeat.fire(2)
+assert(owner.screen=="ride" and owner.data.seconds==atBed+2)
+cmd(owner,"pause")
+cmd(owner,"resume")
+assert(owner.screen=="ride")
+cmd(owner,"close")
+assert(owner.screen=="walk" and not owner.root.Anchored)
+cmd(owner,"order",{ram1=2})
+assert(not owner.data.boxes.ram1)
+stations[3](owner,1)
+cmd(owner,"order",{ram1=2})
+assert(owner.data.boxes.ram1==2 and owner.data.held==36*600)
+cmd(owner,"close")
+shelves[3](owner,"ram1")
+assert(owner.data.parts.ram1==2 and not owner.data.boxes.ram1)
 game.close()
 assert(db["1"].owner=="" and db["2"].owner=="" and db["4"].owner=="")

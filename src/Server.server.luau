@@ -5,10 +5,12 @@ local Run=game:GetService("RunService")
 local Farm=require(Shared.Farm)
 local Room=require(script.Parent.Room)
 local event=Shared.FarmEvent
+local Route=require(Shared.Route)
+local Home=require(script.Parent.Home)
 type Session = {
     slot:number, owner:string, data:Farm.State, savedAt:number, elapsed:number,
     screen:string|number, active:boolean, room:any?, pausedFrom:(number|string)?,
-    resetToken:string?, resetUntil:number?, window:number?, requests:number?,
+    sleepLeft:number?, resetToken:string?, resetUntil:number?, window:number?, requests:number?,
     busy:boolean?, persistent:boolean?, warning:boolean?,
 }
 local profiles:{[Player]:Session}={}
@@ -44,10 +46,10 @@ local function sync(p,profile,closing)
     end
 end
 
--- screen: menu, walk, pause либо номер активного компьютера.
+-- screen: menu, walk, ride, sleep, pause либо номер активного компьютера.
 local function send(p,a)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker())
+    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft)
 end
 
 local function freeze(p,a)
@@ -86,6 +88,19 @@ local function join(p)
     if profiles[p]~=a then sync(p,a,true); return end
     a.room=Room.new(slot,function(visitor,station)
         if visitor~=p or profiles[p]~=a or not a.active or a.screen~="walk" then return end
+        if type(station)=="string" then
+            local apartment=a.room.apartment
+            if not apartment.near(p,station) then return end
+            if station=="door" then apartment.toggle(p); return end
+            if station=="sleep" then
+                a.sleepLeft=Route.sleep
+                apartment.rest(p,true)
+            elseif station~="ride" then return end
+            a.screen=station
+            freeze(p,a)
+            send(p,a)
+            return
+        end
         if not Farm.ready(a.data,station) or not a.room.near(p,station) then return end
         a.screen=station
         freeze(p,a)
@@ -97,7 +112,7 @@ local function join(p)
             a.room.update(a.data)
             send(p,a)
         end
-    end,Farm,p.LocaleId)
+    end,Farm,p.LocaleId,Home)
     a.room.update(a.data)
     p.RespawnLocation=a.room.spawn
     p.CharacterAdded:Connect(function(char)
@@ -105,6 +120,7 @@ local function join(p)
         freeze(p,a)
         local humanoid=char:WaitForChild("Humanoid")
         humanoid.Died:Once(function()
+            a.sleepLeft,a.pausedFrom=nil,nil
             if a.active then a.screen="walk" end
             task.wait(3)
             if profiles[p]==a then p:LoadCharacterAsync() end
@@ -149,6 +165,7 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         fresh.lang,fresh.light,fresh.hints=a.data.lang,a.data.light,a.data.hints
         fresh.volume=a.data.volume
         a.data=fresh
+        a.sleepLeft=nil
         a.pausedFrom=nil
         a.elapsed=0
         a.active=true
@@ -171,7 +188,7 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         a.active=true
         a.resetToken=nil
         local last=a.pausedFrom
-        a.screen=if type(last)=="number" and Farm.ready(a.data,last) and a.room.near(p,last) then last else "walk"
+        a.screen=if last=="ride" or (last=="sleep" and a.sleepLeft) then last elseif type(last)=="number" and Farm.ready(a.data,last) and a.room.near(p,last) then last else "walk"
         a.pausedFrom=nil
         freeze(p,a)
     elseif action=="ru" or action=="en" then
@@ -179,12 +196,17 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
     elseif not a.active then
         return
     elseif action=="close" then
+        if a.screen=="sleep" then a.room.apartment.rest(p,false); a.sleepLeft=nil end
         a.screen="walk"
+    elseif a.screen=="sleep" or a.screen=="ride" then
+        return
     elseif a.screen=="walk" or not a.room.near(p,a.screen) then
         a.screen="walk"
     elseif action=="volume" and a.screen==1 and a.data.speaker then
         if index~=10 and index~=-10 then return end
         a.data.volume=math.clamp(a.data.volume+index,0,100)
+    elseif action=="order" and a.screen==1 then
+        Farm.order(a.data,index)
     elseif action=="buy" and a.screen==1 then
         if type(index)~="string" or #index>16 then return end
         Farm.purchase(a.data,index)
@@ -216,19 +238,30 @@ Run.Heartbeat:Connect(function(dt)
     for p,a in profiles do
         if a.room and a.room.outside(p) then
             a.room.home(p)
-            a.pausedFrom=nil
+            a.sleepLeft,a.pausedFrom=nil,nil
             if a.active then a.screen="walk" end
             freeze(p,a)
             send(p,a)
         end
-        if a.active then
+        if a.active and a.screen=="sleep" then
+            -- Пока аватар спит, добыча и расходы стоят. Скачок времени меняет только освещение.
+            a.sleepLeft=(a.sleepLeft or 0)-dt
+            if a.sleepLeft<=0 then
+                a.data.clockShift=Route.morning(a.data.seconds)
+                a.sleepLeft=nil
+                a.room.apartment.rest(p,false)
+                a.screen="walk"
+                freeze(p,a)
+                send(p,a)
+            end
+        elseif a.active then
             -- Доли секунды принадлежат игроку и сохраняются на паузе.
             a.elapsed+=dt
             local count=math.floor(a.elapsed)
             if count>0 then
                 a.elapsed-=count
                 for _=1,count do Farm.tick(a.data) end
-                if a.screen~="walk" and not a.room.near(p,a.screen) then
+                if type(a.screen)=="number" and not a.room.near(p,a.screen) then
                     a.screen="walk"
                     freeze(p,a)
                 end

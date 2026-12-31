@@ -14,7 +14,7 @@ function TechShop.normalize(query)
 end
 
 local function category(id,kind,tr)
-    local labels={pc=tr("Системный блок","Computer"),desk=tr("Стол","Desk"),chair=tr("Кресло","Chair"),
+    local labels={lounge=tr("Кресло ПК 01","PC 01 chair"),pc=tr("Системный блок","Computer"),desk=tr("Стол","Desk"),chair=tr("Кресло ПК 02","PC 02 chair"),
         mouse=tr("Мышь","Mouse"),keyboard=tr("Клавиатура","Keyboard"),monitor=tr("Монитор","Monitor"),
         speaker=tr("Колонка","Speaker"),ram=tr("Оперативная память","RAM"),psu=tr("Блок питания","PSU"),
         gpu=tr("Видеокарта","GPU"),cpu=tr("Процессор","CPU")}
@@ -30,7 +30,8 @@ local function reason(code,tr)
 end
 
 function TechShop.new(ui)
-    local box,text,solid,scroll,tr,tone=ui.box,ui.text,ui.solid,ui.scroll,ui.tr,ui.tone
+    local box,text,solid,scroll,tone=ui.box,ui.text,ui.solid,ui.scroll,ui.tone
+    local tr:(string,string)->string=ui.tr
     local Farm=ui.farm
     local ink,tile,white,muted,sky,mint,coral=table.unpack(ui.colors)
     local colors={gpu=mint,psu=coral,ram=sky,cpu=sky,gear=mint}
@@ -75,7 +76,22 @@ function TechShop.new(ui)
         b.Name=id
         return b
     end
+    local bag={}
+    local function total()
+        local count,cost=0,0
+        for id,n in bag do count+=n; cost+=n*Farm.byId[id].price end
+        return count,cost
+    end
     local primary=actionButton("ShopAction")
+    local plus=actionButton("AddToCart")
+    local minus=actionButton("RemoveFromCart")
+    plus.BackgroundColor3=sky
+    minus.BackgroundColor3=coral
+    plus.Position=UDim2.new(1,-99,0,30)
+    plus.Size=UDim2.fromOffset(99,40)
+    minus.Position=UDim2.new(1,-142,0,30)
+    minus.Size=UDim2.fromOffset(39,40)
+    minus.Text="−"
     local balance=text(footer,3,0,0,29,13,muted)
     balance.Size=UDim2.new(1,-6,0,29)
     primary.Size=UDim2.new(1,0,0,40)
@@ -204,14 +220,12 @@ function TechShop.new(ui)
         footer.Size=UDim2.fromOffset(right,bottom)
     end
     local function statusName(item,st)
-        if st=="boxed" then return tr("В коробке","Boxed") end
+        if st=="boxed" then return tr("Коробка ×","Box ×")..Farm.qty(data.boxes[item.id]) end
         if st=="reserved" then return tr("Оплачено","Prepaid") end
         if st=="available" then return item.price..tr(" Рб"," Rb") end
         if item.kind~="gear" then
-            for i,pc in data.pcs do
-                if pc.parts[item.kind]==item.id then return tr("В ПК 0","In PC 0")..i end
-            end
-            return tr("В запасе","Spare")
+            local spare=Farm.qty(data.parts[item.id])-Farm.inUse(data,item.id)
+            return if spare>0 then tr("В запасе ×","Spare ×")..spare else tr("В ПК","Installed")
         end
         return tr("На месте","Installed")
     end
@@ -247,6 +261,8 @@ function TechShop.new(ui)
                 end
                 notes.Text=table.concat(info,"\n")
             end
+        elseif id=="lounge" then
+            notes.Text=tr("Распакуй на стеллаже. Для второго места выбери Forma C2.","Unpack on the shelf. For the second desk choose Forma C2.")
         elseif id=="speaker" then
             notes.Text=tr("Подключается к основному ПК. Управление в «Музыке».","Connects to your main PC. Use Music to control playback.")
         else
@@ -262,6 +278,14 @@ function TechShop.new(ui)
         end
         primary.Visible=not working
         balance.Visible=not working
+        local cart=api.tab==4
+        local n=bag[id] or 0
+        plus.Visible=(cart or api.tab==1) and kind~="gear" and st~="boxed"
+        minus.Visible=plus.Visible and n>0
+        plus.Interactable=n+Farm.qty(data.parts[id])<4
+        plus.Text=if n>0 then tr("+  Ещё  ·  ","+  Add  ·  ")..n elseif plus.Interactable then tr("+ В корзину","+ Cart") else tr("Лимит 4","Limit 4")
+        plus.BackgroundColor3=if plus.Interactable then sky else muted
+        primary.Size=UDim2.new(1,if minus.Visible then -146 elseif plus.Visible then -103 else 0,0,40)
         if working then return end
         primary.Interactable=true
         primary.BackgroundColor3=mint
@@ -269,7 +293,13 @@ function TechShop.new(ui)
         local left=Farm.available(data)/600
         balance.TextColor3=tone(muted)
         balance.Text=string.format(tr("Доступно %.2f Рб","Available %.2f Rb"),left)
-        if st=="boxed" then
+        if cart or n>0 then
+            local count,cost=total()
+            balance.Text=string.format(tr("Корзина  ·  %d шт. за %d Рб  ·  доступно %.2f","Cart  ·  %d for %d Rb  ·  available %.2f"),count,cost,left)
+            if not cart then primary.Text=tr("К корзине","Open cart")
+            elseif left<cost then primary.Text=tr("Открыть финансы","Open Finance")
+            else primary.Text=if confirm then tr("Подтвердить  ·  ","Confirm  ·  ")..cost..currency else tr("Заказать всё","Order all") end
+        elseif st=="boxed" then
             local waitForDesk=Farm.onDesk[id] and not data.gear.desk
             balance.Text=if waitForDesk then tr("Сначала нужен распакованный стол.","Unpack a desk first.") else tr("Коснись коробки на стеллаже слева.","Tap the box on the shelf to the left.")
             balance.TextColor3=tone(if waitForDesk then coral else mint)
@@ -304,22 +334,22 @@ function TechShop.new(ui)
             local r=rows[id]
             local st=Farm.status(data,id)
             local categoryName=category(id,item.kind,tr)
-            local alias=if id=="chair" then "стул" elseif id=="pc" then "компьютер пк" elseif item.kind=="ram" then "озу" elseif item.kind=="psu" then "бп" else ""
+            local alias=if id=="chair" or id=="lounge" then "стул" elseif id=="pc" then "компьютер пк" elseif item.kind=="ram" then "озу" elseif item.kind=="psu" then "бп" else ""
             local word=if query=="" then "" else TechShop.normalize(item.name.." "..id.." "..item.kind.." "..categoryName.." "..alias.." "..(item.memory or item.socket or ""))
-            local include=api.tab==1 or (api.tab==2 and st~="available") or (api.tab==3 and item.kind~="gear" and st=="owned")
+            local include=api.tab==1 or (api.tab==2 and st~="available") or (api.tab==3 and data.parts[id]~=nil) or (api.tab==4 and bag[id]~=nil)
             r.b.Visible=include and (query=="" or string.find(word,query,1,true)~=nil)
             if not r.b.Visible then continue end
             first=first or id
             if sku==id then chosen=true end
             r.b.Position=UDim2.fromOffset(0,count*48)
             r.sub.Text=categoryName
-            r.status.Text=statusName(item,st)
+            r.status.Text=if bag[id] and (api.tab==1 or api.tab==4) then tr("В корзине ×","In cart ×")..bag[id] else statusName(item,st)
             count+=1
         end
         if not chosen then pick(first) end
         list.CanvasSize=UDim2.fromOffset(0,count*48)
         zero.Visible=count==0
-        zero.Text=if query~="" then tr("Ничего не найдено","No matches") elseif api.tab==3 then tr("Распакуй деталь на стеллаже","Unpack a component on the shelf") else tr("Заказов пока нет","No orders yet")
+        zero.Text=if query~="" then tr("Ничего не найдено","No matches") elseif api.tab==4 then tr("Добавь детали из каталога кнопкой «+ В корзину»","Choose + Cart on parts in the catalog") elseif api.tab==3 then tr("Распакуй деталь на стеллаже","Unpack a component on the shelf") else tr("Заказов пока нет","No orders yet")
         detail.Visible,footer.Visible=sku~=nil,sku~=nil
         if not sku then return end
         for id,r in rows do
@@ -333,6 +363,15 @@ function TechShop.new(ui)
     end
     function api.show(snapshot)
         data=snapshot
+        local filled=false
+        for id in bag do
+            if data.boxes[id] then bag[id]=nil; filled=true end
+        end
+        if filled and api.tab==4 and not next(bag) then
+            api.tab=2
+            search.Text=""
+            confirm=false
+        end
         render()
     end
     function api.open(tab,id)
@@ -342,6 +381,16 @@ function TechShop.new(ui)
         list.CanvasPosition=Vector2.zero
     end
     function api.cancel() confirm=false end
+    function api.reset() table.clear(bag); confirm=false end
+    local function change(n)
+        if not sku or Farm.byId[sku].kind=="gear" or data.boxes[sku] then return end
+        local nextCount=math.clamp((bag[sku] or 0)+n,0,4-Farm.qty(data.parts[sku]))
+        bag[sku]=if nextCount>0 then nextCount else nil
+        confirm=false
+        render()
+    end
+    plus.Activated:Connect(function() change(1) end)
+    minus.Activated:Connect(function() change(-1) end)
     search:GetPropertyChangedSignal("Text"):Connect(function()
         confirm=false
         list.CanvasPosition=Vector2.zero
@@ -356,7 +405,16 @@ function TechShop.new(ui)
         if not sku or api.tab==3 then return end
         local item=Farm.byId[sku]
         local st=Farm.status(data,sku)
-        if st=="boxed" then
+        if api.tab==4 then
+            local count,cost=total()
+            if count==0 then return end
+            if Farm.available(data)<cost*600 then ui.go(3)
+            elseif confirm then
+                confirm=false
+                ui.event:FireServer("order",table.clone(bag))
+            else confirm=true end
+        elseif bag[sku] then ui.go(4,4,sku)
+        elseif st=="boxed" then
             if Farm.onDesk[sku] and not data.gear.desk then ui.go(4,1,"desk")
             else ui.event:FireServer("close") end
         elseif st=="reserved" then ui.event:FireServer("install")
