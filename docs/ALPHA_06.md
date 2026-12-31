@@ -1,4 +1,4 @@
-# Alpha v0.6 · Гараж и FarmOS
+# Pre-alpha v0.6 · Гараж и FarmOS
 
 ## Как включить музыку
 

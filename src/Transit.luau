@@ -8,11 +8,16 @@ local warm,glass=rgb(255,223,152),rgb(139,205,223)
 local metal,neon,timber=Enum.Material.Metal,Enum.Material.Neon,Enum.Material.WoodPlanks
 
 function Transit.new(parent,origin,path,make,sign)
+    local scale=path.scale
+    local offset=v(path.originX,path.lift,path.originZ)
+    local function scaled(pose)
+        return pose+pose.Position*(scale-1)
+    end
     local railbed=Instance.new("Model")
     railbed.Name="LakeLine"
     railbed.Parent=parent
     local function part(name,pose,w,h,d,color,mat)
-        return make(railbed,name,pose+v(0,path.lift,0),w,h,d,color,mat)
+        return make(railbed,name,scaled(pose)+offset,w*scale,h*scale,d*scale,color,mat)
     end
     local function point(s,y)
         local x,z=path.point(s)
@@ -48,7 +53,7 @@ function Transit.new(parent,origin,path,make,sign)
         local p=frame(s,0)
         part("Pier",p*cf(0,-2.94,0),4,6.12,0.68,rail,Enum.Material.Concrete)
         -- Внутренняя сторона пути свободна от обеих платформ.
-        if math.abs(p.Position.Z+66)>2.7 then
+        if math.abs(p.Position.Z-path.crossZ)>2.7 then
             part("MastFoot",p*cf(2.6,0.65,0),0.94,0.3,0.86,rail,Enum.Material.Concrete)
             part("CatenaryMast",p*cf(2.76,4.42,0),0.15,7.42,0.15,dark,metal)
             part("Crossarm",p*cf(1.2,8.05,0),3.43,0.1,0.12,dark,metal)
@@ -70,19 +75,21 @@ function Transit.new(parent,origin,path,make,sign)
             part("Footing",f*cf(-4.5,-1.8,k*4.8),3,4.4,0.9,rail)
         end
         local panel=part("StationName",f*cf(-4.72,7.91,5.87),3.57,0.84,0.09,dark)
+        sign(panel,"T1   "..name:upper(),pale,Enum.NormalId.Front)
         sign(panel,"T1   "..name:upper(),pale)
         part("Bench",f*cf(-5.32,2.88,0),1.4,0.2,5.4,wood,timber)
         part("BenchBack",f*cf(-5.99,3.54,0),0.16,1.36,5.4,wood,timber)
         for _,k in {-1,1} do part("Leg",f*cf(-5.32,2.37,2*k),1,0.87,0.24,dark,metal) end
     end
     local gates={}
-    local elevated=origin+v(0,path.lift,0)
-    part("CrossStreet",cf(18,0.59,-66),68,1.06,5.4,gravel,Enum.Material.Asphalt)
-    for _,cross in {{8,39},{28,path.half+path.straight-39}} do
+    local elevated=origin+offset
+    -- Дорожное полотно и переходы пешеходов принадлежат серверной модели района.
+    local atStreet=-27-path.crossZ
+    for _,cross in {{8,atStreet},{path.center+path.radius,path.half+path.straight-atStreet}} do
         local x,at=cross[1],cross[2]
-        part("CrossingDeck",cf(x,1.24,-66),1.91,0.24,5.4,rail,metal)
+        part("CrossingDeck",cf(x,1.24,path.crossZ),1.91,0.24,5.4,rail,metal)
         for _,k in {-1,1} do
-            local pivot=cf(x+k*4,2.96,-66+k*2.65)
+            local pivot=cf(x+k*4,2.96,path.crossZ+k*2.65)
             part("GatePost",pivot*cf(0,-0.87,0),0.45,1.94,0.46,dark,metal)
             local lamp=part("Signal",pivot*cf(0,0.39,0),0.35,0.32,0.36,red,neon)
             local bar=part("Barrier",pivot,0.16,0.17,5.04,pale,metal)
@@ -95,16 +102,16 @@ function Transit.new(parent,origin,path,make,sign)
     local function vehicle(name,w,h,d,paint)
         local model=Instance.new("Model")
         model.Name=name.."Assembly"
-        local root=make(model,name,cf(0,0,0),w,h,d,paint,metal)
+        local root=make(model,name,cf(0,0,0),w*scale,h*scale,d*scale,paint,metal)
         model.PrimaryPart=root
         local function add(id,pose,bw,bh,bd,color,mat)
-            local piece=make(model,id,pose,bw,bh,bd,color,mat)
+            local piece=make(model,id,scaled(pose),bw*scale,bh*scale,bd*scale,color,mat)
             piece.Massless=true
             local sliding=(id=="Door" or id=="DoorGlass") and pose.Position.X<0
             local joint=Instance.new(if sliding then "Weld" else "WeldConstraint")
             if sliding then
-                joint.C0=pose
-                table.insert(leaves,{weld=joint,base=pose,dir=math.sign(pose.Position.Z)})
+                joint.C0=scaled(pose)
+                table.insert(leaves,{weld=joint,base=scaled(pose),dir=math.sign(pose.Position.Z)})
             end
             joint.Part0=root
             joint.Part1=piece
@@ -114,17 +121,72 @@ function Transit.new(parent,origin,path,make,sign)
         end
         return model,add
     end
-    local function operator(build,seat,jacket,skin)
-        build("Uniform",seat*cf(0,0.47,0),0.74,0.94,0.49,jacket,Enum.Material.Fabric)
-        build("Driver",seat*cf(0,1.26,0),0.59,0.63,0.58,skin)
-        build("Cap",seat*cf(0,1.62,0),0.7,0.17,0.7,dark)
-        build("Visor",seat*cf(0,1.54,-0.41),0.64,0.056,0.22,dark)
-        for _,k in {-1,1} do
-            build("Eye",seat*cf(k*0.129,1.29,-0.3),0.067,0.087,0.024,dark)
-            build("Sleeve",seat*cf(k*0.46,0.59,-0.23)*rot(-0.49,0,0),0.21,0.24,0.78,jacket)
-            build("Hand",seat*cf(k*0.46,0.39,-0.62),0.2,0.19,0.2,skin)
+    -- Локальные R6-манекены с сидячей позой и формой. Мотор соединяет каждую часть с торсом.
+    local function operator(craft,build,seat,jacket,skin,role)
+        local rig=Instance.new("Model")
+        rig.Name="Driver"
+        local scale=path.scale
+        local function body(name,pose,w,h,d,color,material)
+            local pos=seat*pose
+            return make(rig,name,pos+pos.Position*(scale-1),w*scale,h*scale,d*scale,color,material)
         end
-        build("Dashboard",seat*cf(0,0.22,-0.72),1.31,0.25,0.36,dark,metal)
+        local root=body("HumanoidRootPart",cf(0,0.58,0),0.84,0.82,0.42,dark)
+        root.Transparency=1
+        rig.PrimaryPart=root
+        local function joint(base,b,name)
+            local j=Instance.new("Motor6D")
+            j.Name=name
+            j.Part0=base
+            j.Part1=b
+            j.C0=base.CFrame:ToObjectSpace(b.CFrame)
+            j.Parent=base
+            b.Massless=true
+            b.Anchored=false
+            return b
+        end
+        joint(craft.PrimaryPart,root,"DriverMount")
+        local fabric=Enum.Material.Fabric
+        local torso=joint(root,body("Torso",cf(0,0.58,0),0.84,0.86,0.43,jacket,fabric),"RootJoint")
+        local head=joint(torso,body("Head",cf(0,1.28,0),0.57,0.54,0.54,skin),"Neck")
+        local mesh=Instance.new("SpecialMesh")
+        mesh.MeshType=Enum.MeshType.Head
+        mesh.Scale=v(1.17,1.02,1.17)
+        mesh.Parent=head
+        local face=Instance.new("Decal")
+        face.Name="face"
+        face.Face=Enum.NormalId.Front
+        face.Texture="rbxasset://textures/face.png"
+        face.Parent=head
+        local function wear(id,pose,w,h,d,c)
+            joint(torso,body(id,pose,w,h,d,c,fabric),id)
+        end
+        local capColor=if role=="Captain" then pale elseif role=="Pilot" then red else dark
+        wear("Cap",cf(0,1.57,0),0.69,0.19,0.66,capColor)
+        wear("Visor",cf(0,1.49,-0.4),0.67,0.05,0.21,dark)
+        wear("Badge",cf(0,1.58,-0.34),0.125,0.09,0.025,warm)
+        for _,k in {-1,1} do
+            local side=if k==1 then "Right" else "Left"
+            joint(torso,body(side.." Leg",cf(k*0.215,0.19,-0.38)*rot(math.pi/2,0,0),0.41,0.89,0.37,dark,fabric),side.." Hip")
+            joint(torso,body(side.." Arm",cf(k*0.56,0.67,-0.32)*rot(1,0,0),0.27,0.81,0.29,jacket,fabric),side.." Shoulder")
+            wear("Hand",cf(k*0.56,0.42,-0.73),0.24,0.21,0.23,skin)
+            if role=="Pilot" or role=="Sailor" then
+                wear("LifeVest",cf(k*0.24,0.6,-0.26),0.26,0.68,0.12,rgb(230,93,37))
+                wear("Tape",cf(k*0.24,0.67,-0.33),0.26,0.075,0.02,pale)
+            else
+                wear("Epaulet",cf(k*0.31,1.022,0),0.18,0.035,0.31,warm)
+                wear("Pocket",cf(k*0.23,0.72,-0.23),0.19,0.09,0.03,pale)
+            end
+        end
+        if role=="Conductor" then wear("Tie",cf(0,0.78,-0.235),0.1,0.43,0.04,red) end
+        local human=Instance.new("Humanoid")
+        human.DisplayName=role
+        human.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+        human.EvaluateStateMachine=false
+        human.AutoRotate=false
+        human.BreakJointsOnDeath=false
+        human.Parent=rig
+        rig.Parent=craft
+        build("Dashboard",seat*cf(0,0.25,-0.84),1.31,0.18,0.3,dark,metal)
     end
     local tram,add=vehicle("Tram",3.62,0.4,10.8,blue)
     add("Aisle",cf(0,0.23,0),3.45,0.06,10.44,wood,timber)
@@ -176,7 +238,7 @@ function Transit.new(parent,origin,path,make,sign)
     end
     add("Collector",cf(0,5.38,0),1.52,0.095,0.19,dark,metal)
     add("DriverSeat",cf(0.84,0.71,-4.21),0.89,0.9,0.83,blue)
-    operator(add,cf(0.84,1.16,-4.21),blue,rgb(179,119,76))
+    operator(tram,add,cf(0.84,1.16,-4.21),blue,rgb(179,119,76),"Conductor")
     tram.Parent=parent
 
     local boat,attach=vehicle("Launch",3.58,0.98,8.8,pale)
@@ -204,7 +266,7 @@ function Transit.new(parent,origin,path,make,sign)
             attach("Fender",cf(k*1.91,0.4,side*2.72),0.23,0.79,0.79,dark).Shape=Enum.PartType.Cylinder
         end
     end
-    operator(attach,cf(0,1.12,-1.36),red,rgb(230,166,107))
+    operator(boat,attach,cf(0,1.12,-1.36),red,rgb(230,166,107),"Captain")
     boat.Parent=parent
     local tender,fit=vehicle("Tender",2.84,0.7,6.68,red)
     fit("TeakDeck",cf(0,0.41,0),2.69,0.12,6.43,wood,timber)
@@ -216,7 +278,7 @@ function Transit.new(parent,origin,path,make,sign)
         fit("Seat",cf(0,0.68,0.99+k*1.18),2.43,0.42,0.83,pale)
         fit("RunningLight",cf(k*1.34,1,-1.48),0.14,0.1,0.32,warm,neon)
     end
-    operator(fit,cf(0,0.89,-0.19),teal,rgb(120,74,57))
+    operator(tender,fit,cf(0,0.89,-0.19),teal,rgb(120,74,57),"Pilot")
     tender.Parent=parent
     local cutter,rig=vehicle("Cutter",3.42,0.92,9.78,blue)
     rig("Deck",cf(0,0.52,0),3.29,0.12,9.63,wood,timber)
@@ -231,21 +293,21 @@ function Transit.new(parent,origin,path,make,sign)
         rig("Bench",cf(1.02*k,0.82,2.5),0.92,0.48,3.54,pale)
         rig("BowLamp",cf(k*1.64,1.1,-4.3),0.19,0.12,0.26,warm,neon)
     end
-    operator(rig,cf(-0.89,1.06,2.64),warm,rgb(216,149,106))
+    operator(cutter,rig,cf(-0.89,1.06,2.64),warm,rgb(216,149,106),"Sailor")
     cutter.Parent=parent
     local fleet={boat,tender,cutter}
     local lastOpen
     return function(t)
         local s,stop,waitTime=path.tram(t)
         -- Ориентацию вагона задаёт хорда между тележками, а не касательная в центре поворота.
-        local front,back=point(s+3,2.23),point(s-3,2.23)
-        local cab=CFrame.lookAt((front+back)*0.5,front)+elevated
+        local cx,cz,fx,fz=path.chord(s)
+        local cab=CFrame.lookAt(v(cx,2.23,cz)*scale,v(fx,2.23,fz)*scale)+elevated
         tram:PivotTo(cab)
         local amount=math.clamp(math.min(path.dwell-waitTime,waitTime)/0.64,0,1)
         if lastOpen~=amount then
             lastOpen=amount
             for _,leaf in leaves do
-                leaf.weld.C0=leaf.base*cf(-0.05*amount,0,leaf.dir*amount*amount*(3-2*amount))
+                leaf.weld.C0=leaf.base*cf(-0.05*amount*scale,0,leaf.dir*amount*amount*(3-2*amount)*scale)
             end
         end
         for _,gate in gates do
@@ -253,15 +315,15 @@ function Transit.new(parent,origin,path,make,sign)
             if q~=gate.last then
                 gate.last=q
                 local arm=gate.pivot*rot(gate.dir*(1-q)*1.45,0,0)
-                gate.arm.CFrame=arm*cf(0,0,-2.52*gate.dir)+elevated
-                for n,stripe in gate.stripes do stripe.CFrame=arm*cf(0,0,-gate.dir*(n*1.21-0.54))+elevated end
+                gate.arm.CFrame=scaled(arm*cf(0,0,-2.52*gate.dir))+elevated
+                for n,stripe in gate.stripes do stripe.CFrame=scaled(arm*cf(0,0,-gate.dir*(n*1.21-0.54)))+elevated end
                 gate.light.Color=if q>0 then red else teal
             end
         end
         for i,craft in fleet do
             local x,z,lift,roll,pitch=path.boat(t,i)
             local nx,nz=path.boat(t+0.05,i)
-            craft:PivotTo(CFrame.lookAt(v(x,lift,z),v(nx,lift,nz))*rot(pitch,0,roll)+origin)
+            craft:PivotTo(CFrame.lookAt(v(x,path.water+lift,z),v(nx,path.water+lift,nz))*rot(pitch,0,roll)+origin)
         end
         return cab,stop,waitTime
     end

@@ -11,10 +11,11 @@ try {
   const tests = readFileSync("tests/business.luau", "utf8");
   const unit=(name,file)=>"local "+name+"=(function()\n"+sources[file]+"\nend)()\n";
   await state.loadstring(unit("R","BusinessRules.luau")+unit("Farm","Farm.luau")+tests,"business",true)();
-  const route=unit("Route","Route.luau");
+  const pureRoute=unit("Route","Route.luau");
+  const route=pureRoute+unit("Effects","Effects.luau")+unit("District","District.luau");
   const server = readFileSync("tests/server.luau","utf8");
   const scenario=server.replace("-- SERVER_SOURCE",()=>sources["Server.server.luau"]);
-  await state.loadstring(unit("Farm","Farm.luau")+route+scenario,"server simulation",true)();
+  await state.loadstring(unit("Farm","Farm.luau")+pureRoute+scenario,"server simulation",true)();
   const radio=readFileSync("tests/radio.luau","utf8");
   await state.loadstring(radio.replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")),"radio simulation",true)();
   const view=readFileSync("tests/view.luau","utf8");

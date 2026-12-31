@@ -26,10 +26,12 @@ Enum.RenderPriority={Camera={Value=200}}
 local items={}
 
 local Instance={new=function(class,parent)
-    local obj={SetAttribute=function(self,k,value) self[k]=value end,ClassName=class,Parent=parent,Triggered=signal(),MouseClick=signal(),Activated=signal(),Visible=true,
+    local obj={SetAttribute=function(self,k,value) self[k]=value end,ClassName=class,Parent=parent,InputBegan=signal(),Triggered=signal(),MouseClick=signal(),Activated=signal(),Visible=true,
         AbsolutePosition=v(0,0,0),FocusLost=signal(),IsLoaded=true,
         Play=function(self) self.played=(self.played or 0)+1 end,
         Stop=function(self) self.stopped=true end,
+        Pause=function(self) self.paused=true end,
+        Resume=function(self) self.paused=false end,
         Destroy=function(self) self.destroyed=true end,
         AbsoluteSize={X=360,Y=760},GetChildren=function(self)
             local children={}
@@ -74,7 +76,7 @@ local opened
 local room
 room=Room.new(1,function(_,id) opened=id end,function(_,id)
     if Farm.unpack(data,id) then room.update(data) end
-end,Farm,"ru-RU",Home,Route)
+end,Farm,"ru-RU",Home,Route,District)
 room.update(data)
 assert(one("Name","Bedroom") and one("Name","Kitchen") and one("Name","Toilet"))
 assert(one("Name","Lumbar") and one("Name","LiftGrip") and one("Name","DPI"))
@@ -103,7 +105,7 @@ assert(#find("Name","DeskChair")==1 and one("Name","OakDoor"))
 assert(#find("Name","CoolerBlade")==7 and #find("Name","MemoryChip")==8)
 terminal.Triggered.fire(player)
 assert(opened==1)
-assert(#find("ActionText","TechShop")==0)
+assert(#find("ActionText","TechShop")==1 and one("ActionText","TechShop").Parent.Name=="CityTerminal")
 assert(one("Name","SidePanel").Material=="Metal")
 assert(one("Name","CaseGlass").Material=="Glass" and one("Name","CaseGlass").Transparency>0)
 for _,name in {"GPU","CPU","Cooler","PSU","SSD","Mainboard"} do one("Name",name) end
@@ -112,7 +114,8 @@ assert(#find("Name","Keycap")>50 and #find("Name","MouseButton")==2)
 assert(#find("Name","ScrollWheel")==1 and #find("Name","MonitorButton")==4)
 assert(#find("Name","AirVent")==0 and #find("Name","FanBlade")==21)
 local mainWidth=one("Name","Monitor").Size.x
-local input={InputBegan=signal()}
+player.CharacterAdded=signal()
+local input={InputBegan=signal(),InputChanged=signal(),InputEnded=signal()}
 local prompts={}
 local event={OnClientEvent=signal()}
 local lastAction,lastIndex,lastSKU
@@ -120,8 +123,8 @@ function event:FireServer(action,index,sku)
     lastAction,lastIndex,lastSKU=action,index,sku
     if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3)) end
 end
-local shared={WaitForChild=function(_,key) return if key=="Farm" then Farm elseif key=="World" then {new=function() return function() return setmetatable({Position=v(8,2,-32)},meta),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
-local services={StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
+local shared={WaitForChild=function(_,key) return if key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function() return setmetatable({Position=v(8,2,-32)},meta),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
+local services={SoundService={SetListener=function(self,mode,ear) self.ear=ear end},StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
 local task={wait=function() end}
@@ -406,6 +409,8 @@ product("gpu2")
 assert(not one("Name","Fit1").Interactable)
 assert(visible(one("Name","AutoBuild1")) and one("Name","AutoBuild1").Interactable)
 one("Name","AutoBuild1").Activated.fire()
+assert(visible(one("Name","BuildPreview")) and one("Name","BuildPreview").Text:find("Volt 650"))
+click("Подтвердить ПК 01")
 assert(lastAction=="assemble" and lastIndex==1)
 product("psu2")
 click("ПК 01  ·  Установить")
@@ -429,18 +434,22 @@ click("×")
 click("Alpenet")
 click("Энергия")
 assert(visible(one("Text","Энергосеть")))
-click("‹")
-assert(visible(one("Text","Сеть Цюриза")))
-click("›")
-assert(visible(one("Text","Энергосеть")))
-one("Name","Address").Text="https://example.invalid"
-click("Найти")
-assert(visible(one("Text","Страница не найдена")))
-one("Name","Address").Text="КОЛОНКА"
-click("Найти")
+click("‹  Поиск")
+click("ГоСайт")
+assert(shown("ГоСайт   /   Новости") and not shown("Открыть финансы"))
+click("‹  Поиск")
+local query=one("Name","Address")
+query.Text="https://example.invalid"
+query.TextChanged.fire()
+assert(not visible(one("Name","Suggestion3")) and not visible(one("Name","Suggestion1")))
+query.Text="КОЛОНКА"
+query.TextChanged.fire()
+assert(visible(one("Name","Suggestion3")) and not visible(one("Name","Suggestion4")))
+one("Name","Suggestion3").Activated.fire()
 assert(visible(one("Text","Перейти в TechShop")))
-one("Name","Address").Text="СЕРВИС"
-one("Name","Address").FocusLost.fire(true)
+click("‹  Поиск")
+query.Text="СЕРВИС"
+query.FocusLost.fire(true)
 click("Открыть диспетчер")
 data.pcs[1].on=true
 screen(1)
@@ -463,6 +472,8 @@ product("speaker")
 assert(room.speaker()==one("Name","Woofer") and #find("Name","PulseS1")==1)
 click("Открыть музыку")
 click("Воспроизвести")
+assert(services.SoundService.ear==root and visible(one("Name","Track9")))
+click("Вперемешку")
 local sound=one("Name","Riverlight1")
 sound.IsLoaded=false
 services.RunService.Heartbeat.fire(6)
@@ -471,6 +482,17 @@ sound.IsLoaded=true
 click("Воспроизвести")
 services.RunService.Heartbeat.fire(0.1)
 assert(sound.Parent==room.speaker() and sound.played==1 and sound.Volume>0)
+click("+10")
+assert(shown("0:10    /    0:24"))
+click("−10")
+assert(shown("0:00    /    0:24"))
+local slider=one("Name","Seek")
+local finger={UserInputType="Touch",Position=v(180,0,0)}
+slider.InputBegan.fire(finger)
+assert(shown("0:12    /    0:24"))
+finger.Position=v(0,0,0)
+input.InputChanged.fire(finger)
+input.InputEnded.fire(finger)
 services.RunService.Heartbeat.fire(24)
 assert(shown("LO-FI    /    96 BPM"))
 click("−")
@@ -560,6 +582,11 @@ assert(lastAction=="power" and lastIndex==2)
 
 click("×")
 click("Settings")
+click("Sunset")
+assert(lastAction=="paper" and lastIndex==2)
+data.paper=2
+screen(1)
+assert(one("Name","Wallpaper2").Visible and not one("Name","Wallpaper3").Visible)
 click("Theme   •   Light")
 assert(lastAction=="theme")
 local secondStation=one("Name","PC02")
@@ -570,7 +597,7 @@ assert(secondStation.destroyed and not room.near(player,2))
 assert(oldSpeaker.destroyed and not room.speaker())
 data=Farm.new()
 screen("walk")
-assert(sound.destroyed and #find("ClassName","Sound")==14)
+assert(sound.destroyed and #find("ClassName","Sound")==15)
 
 -- Отдельная корзина компонентов и доступность кресла для основного ПК.
 screen(1)
@@ -603,7 +630,7 @@ services.RunService.RenderStepped.fire(0.05)
 assert(camera.CameraType=="Scriptable" and camera.FieldOfView==74 and not prompts.Enabled)
 click("Outside")
 services.RunService.RenderStepped.fire(0.05)
-assert(camera.CFrame[1].Y==11.1 and shown("Inside"))
+assert(camera.CFrame[1].Y==9.5*Route.scale+Route.lift and shown("Inside"))
 click("Return to garage")
 assert(lastAction=="close")
 screen("walk")
@@ -623,3 +650,20 @@ assert(visible(one("Name","LocalTime")) and shown("Aurum R6") and shown("Alpenet
 click("Aurum R6")
 services.RunService.RenderStepped.fire(0.05)
 assert(not visible(one("Name","LocalTime")))
+
+
+click("×")
+click("Civic Desk")
+assert(shown("Overnight report"))
+screen("walk")
+screen("market")
+assert(shown("Catalog") and shown("Cart") and not shown("Workbench"))
+click("Cart")
+assert(shown("Cart") and not shown("Workbench"))
+click("×")
+assert(lastAction=="close")
+screen("walk")
+screen("civic")
+assert(shown("Overnight report"))
+click("×")
+assert(lastAction=="close")

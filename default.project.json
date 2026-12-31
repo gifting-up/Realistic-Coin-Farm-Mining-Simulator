@@ -4,14 +4,14 @@
     "$className": "DataModel",
     "Lighting": {
       "$properties": {
-        "Brightness": 1.52,
-        "ExposureCompensation": -0.32,
+        "Brightness": 2.04,
+        "ExposureCompensation": 0.04,
         "ClockTime": 14,
         "GlobalShadows": true,
         "Ambient": [
-          0.29,
-          0.32,
-          0.38
+          0.42,
+          0.455,
+          0.51
         ]
       }
     },
@@ -41,6 +41,9 @@
       },
       "Route": {
         "$path": "src/Route.luau"
+      },
+      "Effects": {
+        "$path": "src/Effects.luau"
       }
     },
     "ServerScriptService": {
@@ -55,6 +58,9 @@
       },
       "Home": {
         "$path": "src/Home.luau"
+      },
+      "District": {
+        "$path": "src/District.luau"
       }
     },
     "StarterPlayer": {

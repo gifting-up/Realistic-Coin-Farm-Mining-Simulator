@@ -60,8 +60,16 @@ function TechShop.new(ui)
     local detail=scroll(root,0,0)
     detail.Name="ProductDetail"
     local cover=box(detail,"Frame",0,0,0,72,tile)
+    local stripe=solid(cover,0,0,4,0,mint)
+    stripe.Size=UDim2.new(0,4,1,0)
+    local outline=Instance.new("UIStroke")
+    outline.Color=mint
+    outline.Transparency=0.73
+    outline.Parent=cover
+    list.ScrollBarImageColor3=mint
+    detail.ScrollBarImageColor3=mint
     cover.Size=UDim2.new(1,-6,0,72)
-    local label=text(cover,82,6,0,23,13,sky)
+    local label=text(cover,82,6,0,23,13,mint)
     label.Size=UDim2.new(1,-94,0,23)
     local name=text(cover,82,27,0,38,21,white)
     name.Size=UDim2.new(1,-94,0,38)
@@ -69,9 +77,15 @@ function TechShop.new(ui)
     summary.Size=UDim2.new(1,-14,0,68)
     local notes=text(detail,4,145,0,55,14,muted)
     notes.Size=UDim2.new(1,-14,0,55)
-    local specs=text(detail,4,0,0,50,14,sky)
+    local specs=text(detail,4,0,0,50,14,mint)
     specs.Name="ProductSpecs"
     specs.Size=UDim2.new(1,-14,0,50)
+    local preview=text(detail,6,0,0,122,15,white)
+    preview.Name="BuildPreview"
+    preview.Size=UDim2.new(1,-16,0,122)
+    preview.Visible=false
+    local data,sku,confirm,render,review
+    local apiPreviewY=0
     local quick={}
     for i=1,2 do
         local b=text(detail,0,0,0,40,14,white,tile)
@@ -79,7 +93,15 @@ function TechShop.new(ui)
         b.Size=UDim2.new(0.5,-8,0,42)
         quick[i]=b
         b.Activated:Connect(function()
-            if b.Visible and b.Interactable then ui.event:FireServer("assemble",i) end
+            if not b.Visible or not b.Interactable then return end
+            if review==i then
+                review=nil
+                ui.event:FireServer("assemble",i)
+            else
+                review=i
+                detail.CanvasPosition=Vector2.new(0,math.max(0,apiPreviewY-40))
+            end
+            render()
         end)
     end
     local footer=box(root,"Frame",0,0,0,0,nil)
@@ -162,9 +184,9 @@ function TechShop.new(ui)
     end
     local rows={}
     local api={tab=1,root=root}
-    local data,sku,confirm,render
     local function pick(id)
         sku=id
+        review=nil
         confirm=false
         detail.CanvasPosition=Vector2.zero
     end
@@ -220,7 +242,9 @@ function TechShop.new(ui)
         local line=headerHeight+bodyHeight+noteHeight+6
         specs.Position=UDim2.fromOffset(4,line)
         for i,b in quick do b.Position=UDim2.new((i-1)*0.5,3,0,line+53) end
-        detail.CanvasSize=UDim2.fromOffset(0,line+(if api.tab==3 then 100 else 54))
+        apiPreviewY=line+100
+        preview.Position=UDim2.fromOffset(6,apiPreviewY)
+        detail.CanvasSize=UDim2.fromOffset(0,line+(if api.tab==3 then 225 else 54))
         for id,icon in art do
             local item=Farm.byId[sku]
             icon.Visible=not compact and item~=nil and id==(if item.kind=="gear" then item.id else item.kind)
@@ -272,7 +296,7 @@ function TechShop.new(ui)
             monitor=tr("ПК 02   ·   24″   ·   FarmOS","PC 02   ·   24″   ·   FarmOS"),
             keyboard=tr("ПК 02   ·   проводная   ·   NumPad","PC 02   ·   wired   ·   NumPad"),
             mouse=tr("ПК 02   ·   проводная   ·   2 боковые кнопки","PC 02   ·   wired   ·   2 side buttons"),
-            speaker=tr("ПК 01   ·   USB   ·   LumaWave   ·   6 треков","PC 01   ·   USB   ·   LumaWave   ·   6 tracks"),
+            speaker=tr("ПК 01   ·   USB   ·   LumaWave   ·   9 треков","PC 01   ·   USB   ·   LumaWave   ·   9 tracks"),
         }
         specs.Text=tr("Параметры   /   ","Specs   /   ")..(details[id] or "")
         local tag=if kind=="gear" then id else kind
@@ -307,13 +331,26 @@ function TechShop.new(ui)
             notes.Text=tr("Для ПК 02. Сначала распакуй стол. Системником можно управлять с ПК 01.","For PC 02. Unpack the desk first. Control the tower remotely from PC 01.")
         end
         if kind=="gear" then notes.Text=tr("Установка   /   ","Installation   /   ")..notes.Text end
+        preview.Visible=working
+        preview.Text=tr("Выбери ПК для предпросмотра всех четырёх комплектующих.","Select a PC to preview all four components.")
         for i,pair in buttons do
             local b=quick[i]
             b.Visible=working and data.pcs[i]~=nil
             if b.Visible then
-                b.Interactable=Farm.plan(data,i)~=nil
+                local plan=Farm.plan(data,i)
+                b.Interactable=plan~=nil
                 b.Text=tr("ПК 0","PC 0")..i.."  ·  "..(if b.Interactable then tr("Быстрая сборка","Quick build")
                     elseif data.pcs[i].on then tr("Останови добычу","Stop mining") else tr("Нет улучшений","No upgrades"))
+                if plan and review==i then
+                    local test=table.clone(data.pcs[i])
+                    test.parts=plan
+                    local spec=Farm.spec(test,i)
+                    local power=if test.turbo then spec.turbo else spec.eco
+                    local output=if test.turbo then spec.turboRate else spec.ecoRate
+                    preview.Text=string.format(tr("ПК 0%d   /   %.3f ISK/мин   ·   %d Вт\nCPU     %s\nGPU     %s\nRAM     %s\nPSU     %s",
+                        "PC 0%d   /   %.3f ISK/min   ·   %d W\nCPU     %s\nGPU     %s\nRAM     %s\nPSU     %s"),i,output,power,spec.cpu,spec.gpu,spec.ram,spec.psu)
+                    b.Text=tr("Подтвердить ПК 0","Confirm PC 0")..i
+                end
             end
             pair.install.Visible=working
             pair.restore.Visible=working
@@ -365,6 +402,19 @@ function TechShop.new(ui)
         else
             primary.Text=tr("Заказать  ·  ","Order  ·  ")..item.price..currency
         end
+        if api.kiosk then
+            local _,cost=total()
+            local unavailable=if cart then left<cost else not bag[id] and (st=="reserved" or st=="owned"
+                or (st=="available" and left<item.price))
+            if unavailable then
+                primary.Text=tr("Доступно на ПК в гараже","Use the garage PC")
+                primary.Interactable=false
+                primary.BackgroundColor3=tone(tile)
+                primary.TextColor3=tone(muted)
+            elseif st=="boxed" and not (Farm.onDesk[id] and not data.gear.desk) then
+                primary.Text=tr("Выйти из магазина","Leave shop")
+            end
+        end
     end
     render=function()
         if not data then return end
@@ -401,13 +451,14 @@ function TechShop.new(ui)
         for id,r in rows do
             if not r.b.Visible then continue end
             local chosenRow=id==sku
-            r.b.BackgroundColor3=if chosenRow then tone(tile) else tone(ink)
+            r.b.BackgroundColor3=if chosenRow then (if data.light then Color3.fromRGB(191,232,218) else Color3.fromRGB(23,69,62)) else tone(ink)
             r.mark.Visible=chosenRow
             r.title.TextColor3=if chosenRow then tone(mint) else tone(white)
         end
         describe(Farm.byId[sku],Farm.status(data,sku))
     end
-    function api.show(snapshot)
+    function api.show(snapshot,kiosk)
+        api.kiosk=kiosk
         data=snapshot
         local filled=false
         for id in bag do
@@ -426,7 +477,7 @@ function TechShop.new(ui)
         pick(id)
         list.CanvasPosition=Vector2.zero
     end
-    function api.cancel() confirm=false end
+    function api.cancel() confirm=false; review=nil end
     function api.reset() table.clear(bag); confirm=false end
     local function change(n)
         if not sku or Farm.byId[sku].kind=="gear" or data.boxes[sku] then return end
@@ -438,6 +489,7 @@ function TechShop.new(ui)
     plus.Activated:Connect(function() change(1) end)
     minus.Activated:Connect(function() change(-1) end)
     search:GetPropertyChangedSignal("Text"):Connect(function()
+        review=nil
         confirm=false
         list.CanvasPosition=Vector2.zero
         render()
@@ -448,7 +500,7 @@ function TechShop.new(ui)
         render()
     end)
     primary.Activated:Connect(function()
-        if not sku or api.tab==3 then return end
+        if not sku or api.tab==3 or not primary.Interactable then return end
         local item=Farm.byId[sku]
         local st=Farm.status(data,sku)
         if api.tab==4 then
@@ -478,7 +530,10 @@ function TechShop.new(ui)
         local function fit(stock)
             if not sku or api.tab~=3 then return end
             local id=if stock then Farm.byId[sku].kind else sku
-            if Farm.canFit(data,i,id) then ui.event:FireServer("fit",i,id) end
+            if Farm.canFit(data,i,id) then
+                review=nil
+                ui.event:FireServer("fit",i,id)
+            end
         end
         pair.install.Activated:Connect(function() fit(false) end)
         pair.restore.Activated:Connect(function() fit(true) end)

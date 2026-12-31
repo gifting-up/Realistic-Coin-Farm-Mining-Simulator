@@ -1,4 +1,4 @@
-# Alpha v0.4 • FarmOS и два поколения техники
+# Pre-alpha v0.4 • FarmOS и два поколения техники
 
 [Играть в Roblox](https://www.roblox.com/games/100637100693673/)
 

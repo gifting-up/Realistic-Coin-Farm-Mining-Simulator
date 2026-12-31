@@ -3,6 +3,8 @@ import xml.etree.ElementTree as ET
 
 root = ET.parse("CoinFarm.rbxlx")
 expected = {
+    ("ModuleScript","District"): "District.luau",
+    ("ModuleScript","Effects"): "Effects.luau",
     ("ModuleScript","World"): "World.luau",
     ("ModuleScript","Transit"): "Transit.luau",
     ("ModuleScript","Route"): "Route.luau",
@@ -27,4 +29,4 @@ for item in root.iter("Item"):
 assert not expected
 assert root.find('.//Item[@class="StarterPlayerScripts"]/Item[@class="LocalScript"]') is not None
 assert root.find('.//Item[@class="ReplicatedStorage"]/Item[@class="RemoteEvent"]') is not None
-print("Rojo XML matches 11 source files, FarmEvent and client location verified")
+print("Rojo XML matches 13 source files, FarmEvent and client location verified")

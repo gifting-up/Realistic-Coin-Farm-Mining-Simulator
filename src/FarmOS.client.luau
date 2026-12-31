@@ -5,6 +5,17 @@ local Farm=require(shared:WaitForChild("Farm"))
 local TechShop=require(shared:WaitForChild("TechShop"))
 local radio=require(shared:WaitForChild("Radio")).new()
 local input=game:GetService("UserInputService")
+-- При отдалении камеры громкость должна следовать за аватаром владельца.
+local ear
+local function listener(character)
+    local root=character:FindFirstChild("HumanoidRootPart")
+    if root and root~=ear then
+        ear=root
+        pcall(function() game:GetService("SoundService"):SetListener(Enum.ListenerType.ObjectPosition,root) end)
+    end
+end
+player.CharacterAdded:Connect(listener)
+if player.Character then listener(player.Character) end
 local gui=Instance.new("ScreenGui")
 gui.Name="FarmOS"
 gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -130,6 +141,62 @@ fold(0.73,0.58,0.55,0.82,32,-62,rgb(127,246,243),rgb(8,33,121))
 fold(0.57,0.71,0.61,0.65,-35,49,rgb(147,204,255),rgb(10,31,104))
 fold(0.85,0.95,0.86,0.69,-24,-23,rgb(58,212,255),rgb(5,20,61))
 
+-- Для обоев не нужны внешние изображения и доступ к каталогу ассетов.
+local function backgrounds()
+    local layers={}
+    for i=2,4 do
+        local bg=solid(wall,0,0,0,0,rgb(255,255,255))
+        bg.Name="Wallpaper"..i
+        bg.Size=UDim2.fromScale(1,1)
+        bg.Visible=false
+        layers[i]=bg
+        local function shape(x,y,w,h,c,angle,r)
+            local p=solid(bg,0,0,0,0,c)
+            p.AnchorPoint=Vector2.new(0.5,0.5)
+            p.Position=UDim2.fromScale(x,y)
+            p.Size=UDim2.fromScale(w,h)
+            p.Rotation=angle or 0
+            if r then Instance.new("UICorner",p).CornerRadius=UDim.new(r,0) end
+            return p
+        end
+        if i==2 then
+            gradient(bg,rgb(52,29,101),rgb(255,145,99),90)
+            local sun=shape(0.66,0.43,0.28,0.31,rgb(255,211,149),0,1)
+            Instance.new("UIAspectRatioConstraint",sun).AspectRatio=1
+            for n=1,16 do
+                local far=n<=8
+                local c=if far then rgb(100,65,123) else rgb(40,34,81)
+                local x=(n%8)/6-0.1
+                local h=0.25+math.sin(n*2.7)*0.14
+                shape(x,(if far then 0.73 else 0.94)+h/3,0.48,0.79,c,45,0.035)
+            end
+            shape(0.5,0.93,1.1,0.24,rgb(23,28,64))
+            for n=1,12 do shape(0.66,0.81+n*0.015,0.21-n*0.014,0.004,rgb(228,135,122)) end
+        elseif i==3 then
+            gradient(bg,rgb(4,23,41),rgb(19,113,99),46)
+            for n=1,28 do
+                local t=n/28
+                local ribbon=shape(0.5,0.14+t*0.61,1.5,0.09,rgb(255,255,255),math.sin(t*5)*17,1)
+                gradient(ribbon,rgb(11,54,76),rgb(84,237,182),12+n)
+                ribbon.BackgroundTransparency=0.64
+            end
+        else
+            gradient(bg,rgb(12,21,54),rgb(54,85,134),89)
+            for n=1,26 do shape((n*0.618)%1,(n*0.383)%0.51,0.003,0.005,rgb(170,213,220),0,1) end
+            local moon=shape(0.72,0.26,0.21,0.21,rgb(224,241,247),0,1)
+            Instance.new("UIAspectRatioConstraint",moon).AspectRatio=1
+            for n=0,17 do
+                local h=0.18+0.28*(0.5+0.5*math.sin(n*1.41))
+                shape(n/17,1-h/2,0.061,h,rgb(9,24,46))
+                for j=1,3 do shape(n/17,1-h+0.034*j,0.027,0.011,if n%3==0 then coral else sky) end
+            end
+        end
+    end
+    return function(id)
+        for i,bg in layers do bg.Visible=id==i end
+    end
+end
+local chooseBackground=backgrounds()
 -- В правом углу только цифры. Системные кнопки Roblox находятся слева.
 game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
 local overlay=Instance.new("ScreenGui")
@@ -210,7 +277,7 @@ menu.AnchorPoint=Vector2.new(0,0)
 local menuList=scroll(menu,280,300)
 local menuScale=Instance.new("UIScale",menuList)
 local version=text(menuList,18,3,200,20,11,muted)
-version.Text="ALPHA   v0.9"
+version.Text="ALPHA   "..Farm.version
 local wordmark=text(menuList,18,23,244,27,19,white)
 wordmark.RichText=true
 local subtitle=text(menuList,18,48,244,19,12,muted)
@@ -269,7 +336,7 @@ local icons=scroll(desktop,180,300)
 icons.Name="Launcher"
 local shortcuts={}
 local captions={}
-local iconColors={mint,sky,coral,mint,sky,coral,sky,mint}
+local iconColors={mint,sky,coral,mint,sky,coral,sky,mint,sky}
 local function shortcut(i)
     local button=text(icons,0,0,72,55,11,white,ink)
     button.Name="Shortcut"..i
@@ -320,6 +387,11 @@ local function shortcut(i)
         mark(11,24,30,4)
         mark(15,17,22,2)
         mark(15,33,22,2)
+    elseif i==9 then
+        mark(8,38,36,4)
+        mark(8,14,36,4)
+        mark(15,9,22,4)
+        for j=0,3 do mark(11+j*9,20,4,16) end
     else
         mark(9,12,34,4)
         for j,w in {26,18,31} do mark(9,13+j*7,w,4) end
@@ -328,7 +400,7 @@ local function shortcut(i)
     captions[i]=centered(text(button,0,31,72,20,10,white))
     outline(captions[i])
 end
-for i=1,8 do shortcut(i) end
+for i=1,9 do shortcut(i) end
 
 -- Строка заголовка остаётся на экране даже на узком телефоне.
 local window=solid(desktop,0,0,0,0,ink)
@@ -348,11 +420,22 @@ body.Size=UDim2.new(1,0,1,-48)
 local content=box(body,"Frame",0,0,404,438,nil)
 local contentScale=Instance.new("UIScale",content)
 local pages,panes={},{}
-for i=1,8 do
+for i=1,9 do
     local page=box(content,"Frame",0,0,0,0,nil)
     page.Size=UDim2.fromScale(1,1)
     pages[i]=page
-    panes[i]={box(page,"Frame",0,0,404,210,nil),box(page,"Frame",0,0,404,210,nil)}
+    local shade=if i==6 or i==7 or i==9 then tile else nil
+    panes[i]={box(page,"Frame",0,0,404,210,shade),box(page,"Frame",0,0,404,210,shade)}
+    if shade then
+        for _,panel in panes[i] do
+            panel.BackgroundTransparency=0.56
+            local edge=Instance.new("UIStroke")
+            edge.Color=iconColors[i]
+            edge.Transparency=0.75
+            edge.Thickness=1
+            edge.Parent=panel
+        end
+    end
 end
 local function row(parent,y)
     local key=text(parent,10,y,158,27,14,muted)
@@ -402,9 +485,15 @@ local settingTitle=section(panes[5][1])
 local appOptions=options(panes[5][1],10,49,384)
 local aboutTitle=section(panes[5][2])
 for i,c in colors do solid(panes[5][2],10+(i-1)*35,158,29,5,c) end
-local about=text(panes[5][2],10,45,384,100,15,muted)
+local papers={}
+for i=1,4 do
+    local b=text(panes[5][2],10+((i-1)%2)*195,47+math.floor((i-1)/2)*51,189,44,14,white,tile)
+    b.Name="ChooseWallpaper"..i
+    b.Activated:Connect(function() event:FireServer("paper",i) end)
+    papers[i]=b
+end
 local performance=text(panes[5][2],10,168,384,28,14,sky)
-local visit=nil
+local visit,kiosk=nil,nil
 
 local minimized=0
 local startOpen=false
@@ -419,7 +508,7 @@ local startList=scroll(startMenu,202,224)
 local header=text(startList,12,4,180,36,14,sky)
 local launches={}
 local entries={}
-for i=1,8 do
+for i=1,9 do
     local b=text(startList,8,42+44*(i-1),184,41,14,white,tile)
     entries[i]=text(b,18,0,158,41,14,white)
     solid(b,6,9,3,23,iconColors[i])
@@ -515,6 +604,9 @@ local function createTabs()
     local buttons={}
     local function labels()
         if app==3 then return {tr("Сводка","Overview"),tr("Счета","Bills"),tr("История","History")},financeTab end
+        if app==4 and kiosk then
+            return {tr("Каталог","Catalog"),tr("Доставка","Delivery"),tr("Корзина","Cart")},if shop.tab==4 then 3 else shop.tab
+        end
         if app==4 then return {tr("Каталог","Catalog"),tr("Доставка","Delivery"),tr("Сборка","Workbench"),tr("Корзина","Cart")},shop.tab end
         if app==8 then
             local titles={tr("Обзор","Overview"),tr("Графики 01","Charts 01")}
@@ -534,7 +626,7 @@ local function createTabs()
         buttons[i]={b=b,line=line}
         b.Activated:Connect(function()
             if app==3 then financeTab=i
-            elseif app==4 then navigate(4,i); return
+            elseif app==4 then navigate(4,if kiosk and i==3 then 4 else i); return
             elseif app==8 then historyUI.tab=i
             elseif screen==1 and data.pcs[i] and selected~=i then
                 selected=i
@@ -598,7 +690,7 @@ local function resize()
     preview.Size=UDim2.fromOffset(width,width/1.76)
     preview.Position=UDim2.fromOffset(w-pw/2,ph/2)
     frameCamera(w,h,w-pw/2,ph/2,width,width/1.76)
-    local count=if screen==2 then 4 else 8
+    local count=if screen==2 then 4 else 9
     -- На коротком экране оставляем место справа под баланс и прокручиваем ярлыки.
     local columns=math.min(math.ceil(count/math.max(1,math.floor((h-42)/55))),math.max(1,math.floor((w-173)/72)))
     icons.Position=UDim2.fromOffset(6,4)
@@ -617,14 +709,14 @@ local function resize()
     body.Position=UDim2.fromOffset(0,top)
     body.Size=UDim2.new(1,0,1,-top)
     shop.resize(w,h,top)
-    local span=if wide then 830 else 404
-    local tall=if wide then 210 else 436
+    local span=if wide and app~=7 then 830 else 404
+    local tall=if wide or app==7 then 210 else 436
     local z=math.min((w-18)/span,math.clamp((height-12)/tall,0.84,1.34))
     contentScale.Scale=z
     content.Size=UDim2.fromOffset(span,tall)
     content.Position=UDim2.fromOffset((w-span*z)/2,math.max(6,(height-tall*z)/2))
-    for _,pair in panes do
-        pair[2].Position=if wide then UDim2.fromOffset(426,0) else UDim2.fromOffset(0,226)
+    for i,pair in panes do
+        pair[2].Position=if i==7 then UDim2.fromOffset(0,0) elseif wide then UDim2.fromOffset(426,0) else UDim2.fromOffset(0,226)
     end
     historyUI.draw()
     body.CanvasSize=UDim2.fromOffset(0,tall*z+12)
@@ -666,7 +758,10 @@ game:GetService("RunService"):BindToRenderStep("WorkshopBounds",Enum.RenderPrior
     local current=workspace.CurrentCamera
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root or not current then return end
-    if root.Position.Z-spawnPosition.Z< -18 then return end
+    local localPos=root.Position-spawnPosition
+    if localPos.Z< -16 or localPos.Z>34 or math.abs(localPos.X)>15.4
+        or (localPos.X>9 and math.abs(localPos.Z-1)<8.6)
+        or (localPos.X< -9 and math.abs(localPos.Z-13.8)<4.4) then return end
     local pos=current.CFrame.Position-spawnPosition
     local rear=if root.Position.Z-spawnPosition.Z>4.5 then 33.08 else 9.02
     if math.abs(pos.X)<=15.06 and pos.Y>=0.58 and pos.Y<=12.95 and pos.Z>=-14.54 and pos.Z<=rear then return end
@@ -757,6 +852,7 @@ local lastScreen=nil
 local function createPlayer()
     local left,right=table.unpack(panes[6])
     local album=box(left,"Frame",10,0,82,82,ink)
+    gradient(album,rgb(255,154,144),rgb(165,119,255),75)
     local disc=solid(album,2,2,78,78,sky)
     Instance.new("UICorner",disc).CornerRadius=UDim.new(1,0)
     for i,diam in {68,55,50,31,9} do
@@ -766,23 +862,31 @@ local function createPlayer()
     local trackTitle=text(left,108,0,285,32,22,white)
     local artist=text(left,108,33,285,25,14,muted)
     local clockLabel=text(left,108,58,285,20,13,sky)
-    local timeline=box(left,"Frame",10,91,384,6,tile)
-    local progress=box(timeline,"Frame",0,0,1,6,mint)
-    local toggle=text(left,10,108,211,45,16,ink,mint)
-    local restart=text(left,227,108,167,45,15,white,tile)
-    local decrease=text(left,10,162,49,42,19,white,tile)
-    local level=centered(text(left,62,162,279,42,16,white))
-    local increase=text(left,345,162,49,42,19,white,tile)
-    local library=text(right,10,0,180,38,17,coral)
-    local repeatTrack=text(right,196,0,198,38,14,white,tile)
+    local timeline=box(left,"Frame",12,93,380,5,tile)
+    local progress=box(timeline,"Frame",0,0,1,5,coral)
+    local thumb=box(progress,"Frame",0,0,15,15,white)
+    thumb.Position=UDim2.new(1,-7,0,-5)
+    local hit=box(left,"TextButton",10,81,384,29,nil)
+    hit.Text=""
+    hit.Name="Seek"
+    local toggle=text(left,77,111,179,42,15,ink,coral)
+    local restart=text(left,330,111,64,42,12,white,tile)
+    local back=text(left,10,111,61,42,14,white,tile)
+    local forward=text(left,262,111,62,42,14,white,tile)
+    back.Text,forward.Text="−10","+10"
+    local decrease=text(left,10,160,49,42,19,white,tile)
+    local level=centered(text(left,62,160,279,42,16,white))
+    local increase=text(left,345,160,49,42,19,white,tile)
+    local library=text(right,10,0,146,38,17,coral)
+    local repeatTrack=text(right,159,0,235,38,14,white,tile)
     local choices={}
     for i,track in radio.tracks do
-        local b=text(right,10+((i-1)%2)*194,49+math.floor((i-1)/2)*53,190,47,15,white,tile)
+        local b=text(right,10+((i-1)%3)*130,47+math.floor((i-1)/3)*54,124,48,15,white,tile)
         b.Name="Track"..i
-        local number=centered(text(b,2,0,29,47,13,muted))
-        local song=text(b,33,0,111,47,14,white)
+        local number=centered(text(b,6,26,31,18,11,muted))
+        local song=text(b,11,2,106,23,14,white)
         song.Text=track.name
-        centered(text(b,144,0,45,47,12,muted)).Text=string.format("0:%02d",math.floor(track.duration))
+        centered(text(b,61,26,56,18,11,muted)).Text=string.format("0:%02d",math.floor(track.duration))
         choices[i]={b=b,number=number,song=song}
     end
     decrease.Text="−"
@@ -791,6 +895,29 @@ local function createPlayer()
         progress.Size=UDim2.fromScale(radio.position/radio.duration,1)
         clockLabel.Text=string.format("0:%02d    /    0:%02d",math.floor(radio.position),math.floor(radio.duration))
     end
+    local drag=nil
+    local function seekAt(x)
+        if app~=6 or not radio.source or screen~=1 then drag=nil; return end
+        local t=math.clamp((x-timeline.AbsolutePosition.X)/math.max(1,timeline.AbsoluteSize.X),0,1)
+        radio:seek(radio.duration*t)
+        drawTime()
+    end
+    hit.InputBegan:Connect(function(e)
+        if e.UserInputType==Enum.UserInputType.Touch or e.UserInputType==Enum.UserInputType.MouseButton1 then
+            drag=e
+            seekAt(e.Position.X)
+        end
+    end)
+    input.InputChanged:Connect(function(e)
+        if drag and (e==drag or (drag.UserInputType==Enum.UserInputType.MouseButton1 and e.UserInputType==Enum.UserInputType.MouseMovement)) then
+            seekAt(e.Position.X)
+        end
+    end)
+    input.InputEnded:Connect(function(e)
+        if e==drag or e.UserInputType==Enum.UserInputType.MouseButton1 then drag=nil end
+    end)
+    back.Activated:Connect(function() radio:seek(radio.position-10); drawTime() end)
+    forward.Activated:Connect(function() radio:seek(radio.position+10); drawTime() end)
     local function render()
         local playing=radio.tracks[radio.index]
         trackTitle.Text=playing.name
@@ -803,15 +930,16 @@ local function createPlayer()
         toggle.Interactable=not data.speaker or radio.source~=nil
         level.Text=if data.speaker then tr("Громкость   ","Volume   ")..data.volume.."%" elseif data.boxes.speaker then tr("Колонка на стеллаже","Speaker on shelf") else tr("Колонка не куплена","Speaker not installed")
         restart.Text=tr("С начала","Restart")
-        repeatTrack.Text=if radio.loop then tr("Повтор трека","Loop track") else tr("По порядку","In order")
+        repeatTrack.Text=if radio.loop then tr("Повтор трека","Loop track") elseif radio.shuffle then tr("Вперемешку","Shuffle") else tr("По порядку","In order")
         for i,c in choices do
             local selectedTrack=i==radio.index
             c.b.Interactable=data.speaker
-            c.song.TextColor3=tone(if selectedTrack then mint else white)
-            c.number.TextColor3=tone(if selectedTrack then mint else muted)
+            c.b.BackgroundColor3=if selectedTrack then (if data.light then rgb(255,217,208) else rgb(83,41,61)) else tone(tile)
+            c.song.TextColor3=tone(if selectedTrack then coral else white)
+            c.number.TextColor3=tone(if selectedTrack then coral else muted)
             c.number.Text=if selectedTrack and radio.playing then "▶" else string.format("%02d",i)
         end
-        for _,button in {increase,decrease,repeatTrack,restart} do
+        for _,button in {increase,decrease,repeatTrack,restart,back,forward} do
             button.Interactable=data.speaker
             button.TextColor3=tone(if data.speaker then white else muted)
         end
@@ -832,7 +960,10 @@ local function createPlayer()
     decrease.Activated:Connect(function() event:FireServer("volume",-10) end)
     increase.Activated:Connect(function() event:FireServer("volume",10) end)
     restart.Activated:Connect(function() radio:rewind(); radio:play(); render() end)
-    repeatTrack.Activated:Connect(function() radio.loop=not radio.loop; render() end)
+    repeatTrack.Activated:Connect(function()
+        radio:mode(radio.loop,not radio.loop and not radio.shuffle)
+        render()
+    end)
     game:GetService("RunService").Heartbeat:Connect(function(dt)
         if not radio.playing or radio.paused then return end
         local was=radio.index
@@ -847,92 +978,87 @@ end
 -- Локальная сеть города. Текст поиска не покидает устройство.
 local function createBrowser()
     local left,right=table.unpack(panes[7])
-    local address=box(left,"TextBox",10,0,282,42,tile)
+    local address=box(left,"TextBox",10,8,384,44,ink)
     address.Name="Address"
-    address.ClearTextOnFocus=true
+    address.ClearTextOnFocus=false
     address.Text=""
-    address.TextSize=15
+    address.TextSize=16
     address.Font=Enum.Font.GothamBold
     address.TextTruncate=Enum.TextTruncate.AtEnd
     letters[address]=white
-    local go=text(left,300,0,94,42,14,ink,mint)
-    local back=text(left,10,51,58,42,18,white,tile)
-    local home=text(left,74,51,256,42,14,white,tile)
-    local nextPage=text(left,336,51,58,42,18,white,tile)
-    back.Text="‹"
-    nextPage.Text="›"
+    local words={"госайт гос новости цюриз город gosite civic news","энергия энергосеть тариф свет power grid energy aurum",
+        "магазин товар колонка компьютер techshop market pulse speaker vektor","музыка радио music radio riverlight lumawave",
+        "помощь сервис ремонт service help"}
     local links={}
-    for i=1,4 do
-        links[i]=text(left,10+(i-1)%2*195,102+math.floor((i-1)/2)*51,189,43,14,white,tile)
+    for i=1,#words do
+        local b=text(left,0,0,188,42,15,white,tile)
+        b.Name="Suggestion"..i
+        solid(b,6,12,3,18,sky)
+        links[i]=b
     end
-    local heading=section(right)
-    solid(right,0,5,4,23,sky)
-    local article=text(right,10,42,384,105,16,white)
-    local open=text(right,10,156,384,45,15,ink,mint)
-    local history={0}
-    local pos=1
-    local routes={"power","market","radio","service"}
+    local back=text(right,10,9,92,36,14,white,tile)
+    local heading=text(right,114,7,277,39,19,sky)
+    local article=text(right,12,51,380,95,15,white)
+    local open=text(right,10,156,384,45,15,ink,sky)
+    local selectedSite=0
+    local first
     local function render()
-        go.Text=tr("Найти","Search")
-        home.Text=tr("Цюриз   /   Главная","Tsyuriz   /   Home")
+        local searching=selectedSite==0
+        left.Visible=searching
+        right.Visible=not searching
         address.PlaceholderText=tr("Поиск по Цюризу","Search Tsyuriz")
         address.PlaceholderColor3=tone(muted)
-        back.Interactable=pos>1
-        nextPage.Interactable=pos<#history
-        back.TextColor3=tone(if back.Interactable then white else muted)
-        nextPage.TextColor3=tone(if nextPage.Interactable then white else muted)
-        local labels={tr("Энергия","Power"),"TechShop",tr("Радио","Radio"),tr("Сервис","Service")}
-        for i,b in links do b.Text=labels[i] end
-        local id=history[pos]
-        local titles={[0]=tr("Сеть Цюриза","Tsyuriz network"),tr("Энергосеть","City grid"),"TechShop","Riverlight FM",tr("Сервисный центр","Service center")}
-        heading.Text=titles[id] or tr("Страница не найдена","Page not found")
-        open.Visible=id>0
+        back.Text=tr("‹  Поиск","‹  Search")
+        local labels={tr("ГоСайт","GoSite"),tr("Энергия","Power"),"TechShop",tr("Радио","Radio"),tr("Сервис","Service")}
+        local q=TechShop.normalize(address.Text)
+        local n=0
+        first=nil
+        for i,b in links do
+            b.Text=labels[i]
+            b.Visible=q=="" or string.find(TechShop.normalize(words[i]),q,1,true)~=nil
+            if b.Visible then
+                first=first or i
+                b.Position=UDim2.fromOffset(10+(n%2)*196,60+math.floor(n/2)*49)
+                n+=1
+            end
+        end
+        if searching then return end
+        local id=selectedSite
+        local titles={tr("ГоСайт   /   Новости","GoSite   /   News"),tr("Энергосеть","City grid"),"TechShop","Riverlight FM",tr("Сервисный центр","Service center")}
+        heading.Text=titles[id]
+        open.Visible=id~=1
+        article.Size=UDim2.fromOffset(380,if id==1 then 147 else 95)
         if id==1 then
+            article.Text=tr("ТРАНСПОРТ    •    На кольце T1 обновили остановки. Расписание появилось в ГосПриложении.\n\nГОРОД    •    Набережную соединили с центром пешеходным мостом.\n\nКУЛЬТУРА    •    Riverlight FM представила три новые композиции.",
+                "TRANSIT    •    T1 serves new platforms. Find departure times in Civic Desk.\n\nCITY    •    A footbridge now links the waterfront with the centre.\n\nCULTURE    •    Riverlight FM premiered three new tracks.")
+        elseif id==2 then
             article.Text=string.format(tr("Сейчас %d Рб/кВт·ч. До смены тарифа %d с. При высоком тарифе сравни режимы.","Now %d Rb/kWh. Rate changes in %d s. Compare modes at peak rates."),Farm.tariff(data),Farm.remaining(data))
             open.Text=tr("Открыть финансы","Open Finance")
-        elseif id==2 then
+        elseif id==3 then
             article.Text=string.format(tr("Системный блок Vektor Core — %d Рб. Колонка Pulse S1 — %d Рб. Стол и периферия отдельно. Коробки ждут на стеллаже.","Vektor Core tower — %d Rb. Pulse S1 speaker — %d Rb. Furniture and peripherals sold separately. Unpack boxes on the shelf."),Farm.price,Farm.speakerPrice)
             open.Text=tr("Перейти в TechShop","Visit TechShop")
-        elseif id==3 then
-            article.Text=tr("В LumaWave шесть треков. Новинки — South Pier, Lanterns и Snow Line. Нужна колонка Pulse S1.","Six tracks in LumaWave including South Pier, Lanterns and Snow Line. Listen with a Pulse S1 speaker.")
-            open.Text=tr("Открыть музыку","Open Music")
         elseif id==4 then
+            article.Text=tr("В LumaWave девять треков. Новинки — Quai Vert, Arcade и Last Line. Нужна колонка Pulse S1.","Nine tracks in LumaWave including Quai Vert, Arcade and Last Line. Listen with a Pulse S1 speaker.")
+            open.Text=tr("Открыть музыку","Open Music")
+        elseif id==5 then
             article.Text=tr("При 80 °C скорость падает вдвое. Выключи питание, очисти фильтр и проверь температуру.","At 80 °C output drops by half. Turn off power, clean the filter and check temperature.")
             open.Text=tr("Открыть диспетчер","Task Manager")
-        elseif id==0 then
-            article.Text=tr("Городские страницы, тарифы, техника и помощь. Выбери раздел или введи его название.","City pages, rates, equipment and help. Choose a section or search by name.")
-        else
-            article.Text=tr("Здесь доступны только страницы города. Попробуй «Энергия» или «Сервис».","Only city pages are available. Try Power or Service.")
         end
     end
-    local function change(n)
-        pos=n
-        address.Text=routes[history[pos]] or ""
+    local function selectSite(id)
+        selectedSite=id
+        if id==0 then address.Text="" end
         render()
     end
-    local function visit(id)
-        while #history>pos do table.remove(history) end
-        table.insert(history,id)
-        if #history>16 then table.remove(history,1) end
-        change(#history)
-    end
-    local function search()
-        local q=TechShop.normalize(address.Text)
-        if q=="" then visit(0); return end
-        for i,words in {"энергия энергосеть тариф свет power grid energy aurum","магазин товар колонка компьютер techshop market pulse speaker vektor","музыка радио music radio riverlight lumawave","помощь сервис ремонт service help"} do
-            if string.find(words,q,1,true) then visit(i); return end
-        end
-        visit(-1)
-    end
-    address.FocusLost:Connect(function(enter) if enter then search() end end)
-    go.Activated:Connect(search)
-    back.Activated:Connect(function() if pos>1 then change(pos-1) end end)
-    nextPage.Activated:Connect(function() if pos<#history then change(pos+1) end end)
-    home.Activated:Connect(function() visit(0) end)
-    for i,b in links do b.Activated:Connect(function() visit(i) end) end
+    address:GetPropertyChangedSignal("Text"):Connect(render)
+    address.FocusLost:Connect(function(enter)
+        if enter then render(); if first then selectSite(first) end end
+    end)
+    back.Activated:Connect(function() selectSite(0) end)
+    for i,b in links do b.Activated:Connect(function() selectSite(i) end) end
     open.Activated:Connect(function()
-        local id=({3,4,6,8})[history[pos]]
-        if id then navigate(id) end
+        local id=({0,3,4,6,8})[selectedSite]
+        if id and id>0 then navigate(id) end
     end)
     return render
 end
@@ -975,7 +1101,40 @@ local function createManager()
         end
     end
 end
-local extras={[6]=createPlayer(),[7]=createBrowser(),[8]=createManager()}
+local function civicDesk()
+    local route=require(shared:WaitForChild("Route"))
+    local left,right=table.unpack(panes[9])
+    local city,report=section(left),section(right)
+    local station=text(left,10,42,384,44,17,white)
+    local line=text(left,10,89,384,48,14,sky)
+    local zone=text(left,10,142,384,56,14,muted)
+    local range=text(right,10,42,384,36,16,mint)
+    local totals=text(right,10,81,384,65,15,white)
+    local trips=text(right,10,149,384,52,14,coral)
+    local function clock(t) return string.format("%02d:%02d",math.floor(t/60),t%60) end
+    return function()
+        city.Text=tr("Цюриз    /    Транспорт","Tsyuriz    /    Transit")
+        local _,at,waitTime=route.tram(data.seconds)
+        local nextStop=at%#route.stations+1
+        local eta=if waitTime>0 then waitTime else route.travel+route.dwell-data.seconds%(route.travel+route.dwell)
+        station.Text="T1    "..route.stations[if waitTime>0 then at else nextStop].."    ·    "..
+            (if waitTime>0 then tr("отправление","departs") else tr("прибытие","arrives")).."   "..math.ceil(eta)..tr(" с"," s")
+        line.Text=table.concat(route.stations,"   →   ")
+        zone.Text=tr("Остановки у гаража, набережной, центра и магазинов. Посадка у синей стойки.","Stops serve the garage, quay, city centre and shops. Board at the blue post.")
+        report.Text=tr("Отчёт за ночь","Overnight report")
+        local r=data.report
+        range.Text=if r then clock(r.start).."   →   "..clock((r.start+r.minutes)%1440) else tr("Пока нет данных","No data yet")
+        totals.Text=if r then string.format(tr("Добыто   %.3f ISK\nЭнергия   %.2f Рб      Аренда   %.2f Рб\nИтого   %+.2f Рб","Mined   %.3f ISK\nPower   %.2f Rb      Rent   %.2f Rb\nNet   %+.2f Rb"),
+            r.stock/120,r.due/600,r.rent/600,(r.stock*Farm.coin*5-r.due-r.rent)/600)
+            else tr("После сна здесь появятся добыча, расходы и время остановок.","Sleep to see earnings, expenses and shutdown times.")
+        local times={}
+        if r and r.trip1>=0 then table.insert(times,tr("ПК 01  ","PC 01  ")..clock(r.trip1)) end
+        if r and r.trip2>=0 then table.insert(times,tr("ПК 02  ","PC 02  ")..clock(r.trip2)) end
+        trips.Text=if not r then "" elseif #times==0 then tr("Аварийных остановок не было","No shutdowns")
+            else tr("Перегрев   ","Overheat   ")..table.concat(times,"  ·  ")
+    end
+end
+local extras={[6]=createPlayer(),[7]=createBrowser(),[8]=createManager(),[9]=civicDesk()}
 local function renderExtras() extras[app]() end
 
 update=function()
@@ -998,6 +1157,7 @@ update=function()
     renderMenu()
     if not data then save.Text=tr("Загрузка…","Loading…"); return end
     applyTheme()
+    chooseBackground(data.paper)
     for _,opts in {menuOptions,appOptions} do
         opts.theme.Text=if data.light then tr("Тема   •   Светлая","Theme   •   Light") else tr("Тема   •   Тёмная","Theme   •   Dark")
         opts.lang.Text=tr("Язык   •   Русский","Language   •   English")
@@ -1030,13 +1190,15 @@ update=function()
     if not onPC then return end
     local main=screen==1
     local pc=data.pcs[selected]
+    start.Visible=not kiosk
+    minimize.Visible=not kiosk
     startLabel.Text=tr("Пуск","Start")
     startMenu.Visible=startOpen
     dismissStart.Visible=startOpen
     header.Text="FarmOS"
     osPause.Text=tr("Пауза","Pause")
     close.Text=tr("Выйти","Exit")
-    local names={tr("Управление","Controls"),tr("Параметры","Specs"),"Aurum R6","TechShop",tr("Настройки","Settings"),"LumaWave","Alpenet",tr("Диспетчер","Task Manager")}
+    local names={tr("Управление","Controls"),tr("Параметры","Specs"),"Aurum R6","TechShop",tr("Настройки","Settings"),"LumaWave" ,"Alpenet",tr("Диспетчер","Task Manager"),tr("ГосПриложение","Civic Desk")}
     for i,button in shortcuts do
         button.Visible=main or i<=2 or i==5 or i==8
         captions[i].Text=names[i]
@@ -1045,7 +1207,7 @@ update=function()
         pages[i].Visible=i==app
     end
     local taskId=if app~=0 then app else minimized
-    taskButton.Visible=taskId~=0
+    taskButton.Visible=taskId~=0 and not kiosk
     taskButton.Text=names[taskId] or ""
     activeLine.BackgroundColor3=if app~=0 then iconColors[app] else muted
     fitOverlay()
@@ -1053,7 +1215,16 @@ update=function()
     if app==0 then return end
     title.Text=names[app]
     title.TextColor3=tone(iconColors[app])
-    if app==4 then shop.show(data) end
+    headerEdge.BackgroundColor3=tone(iconColors[app])
+    local palette={
+        [4]={rgb(10,31,34),rgb(231,248,241)},
+        [6]={rgb(35,21,39),rgb(255,239,235)},
+        [7]={rgb(11,26,52),rgb(231,241,255)},
+        [9]={rgb(18,33,57),rgb(230,239,249)},
+    }
+    local theme=palette[app]
+    window.BackgroundColor3=if theme then theme[if data.light then 2 else 1] else tone(ink)
+    if app==4 then shop.show(data,kiosk~=nil) end
     layoutTabs(math.max(gui.AbsoluteSize.X,240))
     body.Visible=app~=4
     shop.root.Visible=app==4
@@ -1062,8 +1233,12 @@ update=function()
     if app==3 then renderFinance(); return end
     if app==5 then
         settingTitle.Text=tr("Интерфейс","Interface")
-        aboutTitle.Text="FarmOS"
-        about.Text=tr("Настройки общие для всех твоих ПК и сохраняются после выхода.","Your settings apply to all your computers and persist between sessions.")
+        aboutTitle.Text=tr("Обои рабочего стола","Desktop wallpaper")
+        local styles={tr("Ледник","Glacier"),tr("Закат","Sunset"),tr("Сияние","Aurora"),tr("Цюриз","Tsyuriz")}
+        for i,b in papers do
+            b.Text=(if i==data.paper then "✓  " else "")..styles[i]
+            b.TextColor3=tone(if i==data.paper then mint else white)
+        end
         return
     end
     local spec=Farm.spec(pc,selected)
@@ -1104,6 +1279,7 @@ update=function()
         {pc.heat.." °C",watts.." W",string.format("%g ISK/%s",Farm.output(pc,selected),tr("мин","min")),pc.age..tr(" с"," s"),math.floor(pc.wear).."%"})
 end
 navigate=function(id,tab,sku)
+    if kiosk and id~=kiosk then event:FireServer("close"); return end
     if screen==2 and id>2 and id~=5 and id~=8 then return end
     if id==4 then shop.open(tab,sku) end
     if id==8 then historyUI.tab=1 end
@@ -1153,6 +1329,7 @@ end
 start.Activated:Connect(toggleStart)
 dismissStart.Activated:Connect(toggleStart)
 dismiss.Activated:Connect(function()
+    if kiosk then event:FireServer("close"); return end
     selected=screen
     navigate(0)
 end)
@@ -1191,7 +1368,7 @@ for button,command in {[power]="power",[mode]="mode",[clean]="clean",[sell]="sel
         event:FireServer(action,if command=="sell" then 1 else selected)
     end)
 end
--- Вид из кабины локален. Аватар остаётся у терминала или платформы, соседние мастерские недоступны.
+-- Сервер перемещает пассажира, локально сглаживаем движение между сетевыми кадрами.
 local function createPanorama()
     local route=require(shared:WaitForChild("Route"))
     local transit=require(shared:WaitForChild("Transit"))
@@ -1219,38 +1396,7 @@ local function createPanorama()
     end)
     local tick,seconds,quality,low
     local fpsSeconds,frames=0,0
-    local fans={}
-    local scanIn=0
-    -- Декоративные лопасти крутятся на устройстве владельца без репликации каждого кадра.
-    local function fanStep(dt)
-        if screen~="walk" or visit or low then return end
-        scanIn-=dt
-        if scanIn<=0 then
-            scanIn=2.5
-            local model=workspace:FindFirstChild("Workshop_"..(math.floor(spawnPosition.X/320+0.5)+1))
-            table.clear(fans)
-            if not model then return end
-            for i in data.pcs do
-                local pc=model:FindFirstChild("PC0"..i)
-                if pc then
-                    for _,b in pc:GetDescendants() do
-                        local axis=b:GetAttribute("Axis")
-                        if typeof(axis)=="Vector3" then
-                            table.insert(fans,{blade=b,index=i,pivot=CFrame.new(axis),relative=CFrame.new(axis):Inverse()*b.CFrame})
-                        end
-                    end
-                end
-            end
-        end
-        for _,fan in fans do
-            local pc=data.pcs[fan.index]
-            if pc and pc.on and pc.fault~="fan" and fan.blade.Parent then
-                fan.angle=((fan.angle or 0)+dt*(if pc.turbo then 10 else 6))%(math.pi*2)
-                local spin=if fan.blade.Name=="FanBlade" then CFrame.Angles(0,0,fan.angle) else CFrame.Angles(fan.angle,0,0)
-                fan.blade.CFrame=fan.pivot*spin*fan.relative
-            end
-        end
-    end
+    local effects=require(shared:WaitForChild("Effects")).new(player)
     local started=false
     local bedLeft=0
     local chase=false
@@ -1305,7 +1451,7 @@ local function createPanorama()
         if screen=="sleep" then bedLeft-=dt end
         delta+=dt
         if screen~="ride" and delta<(if low then 1/15 else 1/30) then return end
-        fanStep(delta)
+        effects(delta,spawnPosition,route.spacing,screen,data)
         delta=0
         local minutes=math.floor(route.minutes(seconds,data.clockShift))
         timeLabel.Text=string.format("%02d:%02d",math.floor(minutes/60),minutes%60)
@@ -1321,15 +1467,17 @@ local function createPanorama()
                 message.Text=tr("Поездка недоступна","Trip unavailable")
                 return
             end
+            local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+            if root then root.CFrame=cab*CFrame.new(route.passenger()) end
             camera.FieldOfView=74
             if chase then
                 -- Камера идёт вдоль маршрута и обходит дома на крутых поворотах.
                 local s=route.tram(seconds)
                 local x,z=route.point(s-9.8)
-                local eye=spawnPosition+Vector3.new(x,9.5+route.lift,z-3)
+                local eye=spawnPosition+Vector3.new(route.originX+x*route.scale,9.5*route.scale+route.lift,route.originZ+z*route.scale-3)
                 camera.CFrame=CFrame.lookAt(eye,cab.Position+Vector3.new(0,1.3,0))
             else
-                camera.CFrame=cab*CFrame.new(0,2.28,-2.62)
+                camera.CFrame=cab*CFrame.new(0,2.28*route.scale,-2.62*route.scale)
             end
         elseif screen=="sleep" then
             camera.FieldOfView=66
@@ -1343,6 +1491,9 @@ local syncWorld=createPanorama()
 
 event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,station)
     visit=station
+    local site=if nextScreen=="market" then 4 elseif nextScreen=="civic" then 9 else nil
+    if site then nextScreen=1 end
+    if player.Character then listener(player.Character) end
     if screen~=nextScreen then
         lastActionTime=-1
         local resuming=screen=="pause" and type(nextScreen)=="number"
@@ -1356,7 +1507,13 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
         shop.cancel()
         menuList.CanvasPosition=Vector2.zero
     end
-    local changed=not data or (#data.pcs~=#snapshot.pcs or data.speaker~=snapshot.speaker)
+    local kioskChanged=site~=kiosk
+    kiosk=site
+    if kiosk then
+        app=kiosk
+        if kioskChanged and kiosk==4 and screen~="pause" then shop.open(1) end
+    end
+    local changed=kioskChanged or not data or (#data.pcs~=#snapshot.pcs or data.speaker~=snapshot.speaker)
     data,status,screen,spawnPosition=snapshot,storage,nextScreen,spawn
     if snapshot.lang~="" then lang=snapshot.lang end
     syncWorld(sleepLeft)

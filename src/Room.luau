@@ -11,10 +11,10 @@ local spectrum={red,green,blue}
 local neon=Enum.Material.Neon
 local metal=Enum.Material.Metal
 
-function Room.new(slot,interact,unpackItem,farm,locale,Home,path)
+function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local model=Instance.new("Model")
     model.Name="Workshop_"..slot
-    local offset=Vector3.new((slot-1)*320,0,0)
+    local offset=Vector3.new((slot-1)*path.spacing,0,0)
     local parent=model
     local function decorative(b)
         b.CanCollide=false
@@ -89,32 +89,60 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path)
         prompt.Triggered:Connect(function(visitor) interact(visitor,id) end)
         return prompt
     end
+    local district=Instance.new("Model")
+    district.Name="District"
+    district.Parent=model
+    parent=district
+    local public=District.new(path,part,sign,interact)
     for i,name in path.stations do
-        local x,z,side=path.platform(i)
-        local len=if i==1 then 30 else 13
-        local y=path.lift+1.95
-        local mid=x+side*(len/2-1.8)
-        local deck=part(mid,y-0.31,z,len,0.6,11.8,steel,Enum.Material.Concrete)
+        local x,z,side=path.landing(i)
+        local y=path.lift+1.95*path.scale
+        local deck=part(x+side*0.9,y/2-0.03,z,7.7,y,11.8*path.scale,steel,Enum.Material.Concrete)
         deck.Name="Promenade"
-        for n=5,len-1,6 do
-            part(x+side*n,(y-4.6)/2,z,0.76,y+3.4,7.2,steel,Enum.Material.Concrete).Name="PierSupport"
-        end
         for _,k in {-1,1} do
-            part(mid+side*1.7,y+1.16,z+k*5.79,len-3.4,0.11,0.16,steel,metal)
-            for n=4,len-1,4 do part(x+side*(n-1),y+0.57,z+k*5.79,0.13,1.14,0.14,steel,metal) end
+            for n=1,3 do
+                local h=y*(1-n/4)
+                part(x+side*0.85,h/2,z+k*(path.scale*5.9+n-0.5),7.4,h,1,steel,Enum.Material.Concrete).Name="StationStair"
+            end
         end
-        for _,dx in {-1.85,len-1.8} do
-            local guard=part(x+side*dx,y+4.4,z,0.1,8.8,11.8,steel)
-            guard.Transparency=1
-            guard.CanQuery=false
+        -- Физические опоры и скамья совпадают с локальными элементами Transit.
+        local k=path.scale
+        local function support(dx,dy,dz,w,h,d)
+            local p=part(x+side*dx*k,path.lift+dy*k,z+dz*k,w*k,h*k,d*k,steel)
+            p.Transparency=1
+            p.Name="PlatformSolid"
+            return p
         end
-        local marker=part(x-side*1.37,y+1.52,z,0.32,3.04,0.32,blue,metal)
-        local back=part(x+side*(len-3.8),y+1.52,z,0.46,3.04,0.46,green,metal)
+        for _,signZ in {-1,1} do support(1.13,5.16,signZ*5.45,0.19,6.44,0.22) end
+        support(0.61,2.88,0,1.4,0.2,5.4)
+        support(1.28,3.54,0,0.16,1.36,5.4)
+        local awning=support(0.05,8.48,0,3.65,0.24,12.8)
+        lamp(awning,rgb(238,232,215),14,0.42)
+        local marker=part(x-side*2.31,y+1.52,z+3.75,0.42,3.04,0.42,blue,metal)
+        local back=part(x+side*3.86,y+1.52,z-4.3,0.46,3.04,0.46,green,metal)
         local board=boardingPrompt(marker,"board")
         board.ObjectText="T1  ·  "..name
         local exit=boardingPrompt(back,"return")
-        stops[i]={landing=offset+Vector3.new(x+side*3.1,y+3.45,z+2.2),board=board,exit=exit,
-            x=x,z=z,side=side,len=len}
+        local info=part(x+side*0.74,y+7.82,z-6.55,6.1,1.56,0.2,dark,metal)
+        info.Name="Timetable"
+        part(x+side*0.74,y+9.58,z-6.55,0.09,2.01,0.1,steel,metal)
+        local label=sign(info,"T1",green)
+        stops[i]={landing=offset+Vector3.new(x-side*1.25,y+3.4,z+6.75),board=board,exit=exit,
+            x=x,z=z,side=side,label=label}
+    end
+    parent=model
+    local function zone(player)
+        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return nil end
+        local p=root.Position-offset
+        for i,stop in stops do
+            if math.abs(p.X-stop.x)<7 and math.abs(p.Z-stop.z)<14 then return i end
+        end
+        return nil
+    end
+    local function atTerminal(player,id)
+        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        return root and public[id] and (root.Position-public[id].Position).Magnitude<=8
     end
     local function arrive(player,i)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -124,21 +152,35 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path)
         root.AssemblyAngularVelocity=Vector3.zero
         root.CFrame=CFrame.lookAt(stop.landing,stop.landing+Vector3.new(-stop.side,0,-0.45))
     end
+    local function ride(player,time)
+        local char=player.Character
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local human=char:FindFirstChildOfClass("Humanoid")
+        if human and not human.Sit then human.Sit=true end
+        root.Anchored=true
+        local s=path.tram(time)
+        local x,z,fx,fz=path.chord(s)
+        local base=offset+Vector3.new(path.originX,path.lift+2.23*path.scale,path.originZ)
+        local cab=CFrame.lookAt(base+Vector3.new(x,0,z)*path.scale,base+Vector3.new(fx,0,fz)*path.scale)
+        root.CFrame=cab*CFrame.new(path.passenger())
+    end
+    local function unseat(player)
+        local char=player.Character
+        local human=char and char:FindFirstChildOfClass("Humanoid")
+        if human then human.Sit=false end
+    end
     local function within(player,i,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         if not root or not stops[i] then return false end
         return (root.Position-stops[i][id].Parent.Position).Magnitude<=5.7
     end
-    local function outside(player,visit)
+    local function outside(player)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         if not root then return false end
         local pos=root.Position-offset
-        local stop=stops[visit]
-        if stop then
-            local d=(pos.X-stop.x)*stop.side
-            return pos.Y<path.lift+1 or pos.Y>17 or math.abs(pos.Z-stop.z)>6.35 or d< -2 or d>stop.len-1.35
-        end
-        return pos.Y<0.25 or pos.Y>13.6 or math.abs(pos.X)>15.8 or pos.Z< -12.6 or pos.Z>36.9
+        -- Восстановление только при падении под карту, в реку или за границу своего района.
+        return pos.Y<0.15 or pos.Y>120 or math.abs(pos.X)>191 or pos.Z< -379 or pos.Z>103
     end
     local function near(player,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -167,17 +209,21 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path)
     spawn.CanCollide=false
     for _,v in spawn:GetChildren() do if v:IsA("Decal") then v:Destroy() end end
     part(0,-3,0,33,6,27,steel).Name="Foundation"
-    part(0,-6,0,164,2,170,rgb(87,132,110)).Name="Ground"
     for x=-14,14,4 do
         for z=-10,10,4 do part(x,0,z,3.96,0.06,3.96,rgb(142,159,172)) end
     end
     local apartment=Home.new(model,offset,interact,locale)
     part(0,14,0,33,1,27,white)
+    for _,x in {-7,7} do
+        local lampBar=decorative(part(x,11.86,-3,3.6,0.12,0.68,rgb(218,227,235)))
+        lampBar.Name="WorkshopLight"
+        lamp(lampBar,rgb(229,240,255),13.5,0.48)
+    end
     part(-16,7,0,1,14,26,white)
     part(-15.45,2,0,0.15,4,26,steel)
     for i,c in spectrum do
         part(-15.4,4,(i-2)*8.5,0.16,0.12,8.45,c,neon)
-        part(15.43,11.8,(i-2)*8.5,0.2,0.12,8.45,c,neon)
+        part(15.43,12.51,(i-2)*8.5,0.2,0.12,8.45,c,neon)
         -- Рельсы под потолком и разметка мастерской
         part(0,13,(i-2)*8,31,0.35,0.32,steel,metal)
         part(0,12.8,(i-2)*8,24,0.06,0.12,c,neon)
@@ -188,22 +234,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path)
         part(x,13.25,0,0.6,0.12,18,white,neon)
     end
 
-    -- Единственные подъёмные ворота справа. Пол перед ними свободен.
-    part(16,7,0,1,14,26,white)
-    local door=part(15.42,5,4,0.2,10,13,steel,metal)
-    door.Name="GarageDoor"
-    for j=0,8 do
-        part(15.24,0.65+j*1.08,4,0.2,1.01,12.4,rgb(101,123,144),metal)
-    end
-    for _,z in {-2.6,10.6} do
-        part(15,5, z,0.7,10.2,0.6,dark)
-        part(14.62,5,z,0.08,9,0.14,blue,neon)
-    end
-    for z=0,8,4 do
-        part(15,7.15,z,0.19,0.85,3.4,dark)
-        part(14.87,7.15,z,0.09,0.64,3.1,rgb(151,212,246),neon)
-    end
-    part(15,10.38,4,0.9,0.7,14,dark)
+    -- Проём и механизм ворот собираются в Home.
     part(13,0.05,4,0.86,0.04,13,dark)
     for z=-2,10 do
         part(13,0.08,z,0.95,0.03,0.42,red).Orientation=Vector3.new(0,27,0)
@@ -685,14 +716,17 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path)
         parent=model
     end
     model.Parent=workspace
-    return {arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
+    return {atTerminal=atTerminal,zone=zone,ride=ride,unseat=unseat,arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
         speaker=function() return emitter end,update=function(data)
         apartment.update(data)
         local ru=isRussian(data)
-        local _,at=path.tram(data.seconds)
+        local _,at,waitTime=path.tram(data.seconds)
         for i,stop in stops do
             local period=path.dwell+path.travel
             local remaining=math.ceil(((i-1)*period-data.seconds)%(period*#stops))
+            stop.label.Text="T1   "..path.stations[i].."   ·   "..(if at==i and waitTime>0 then
+                (if ru then "Отправление  " else "Departs  ")..math.ceil(waitTime) else
+                (if ru then "Прибытие  " else "Arrives  ")..remaining)..(if ru then " с" else " s")
             stop.board.Enabled=at==i and path.open(data.seconds)
             stop.board.ActionText=if ru then "Сесть в трамвай" else "Board tram"
             stop.exit.ActionText=if ru then "Вернуться в гараж" else "Return to garage"

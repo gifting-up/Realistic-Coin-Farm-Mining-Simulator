@@ -90,6 +90,20 @@ local function phrase(score,pattern)
     end
 end
 
+-- Новые восьмитактовые темы для набережной, центра и ночной линии.
+local pier={
+    {37,56,59,64,68,71},{42,54,57,61,69,64},{47,54,59,62,66,73},{40,55,59,66,71,67},
+    {45,55,59,64,76,71},{44,56,59,63,75,68},{42,57,61,64,69,73},{44,54,60,63,68,66},
+}
+local arcade={
+    {43,55,60,64,72,76},{47,57,62,67,71,74},{45,55,60,67,76,79},{38,54,57,60,74,72},
+    {40,55,59,66,71,67},{45,55,60,64,69,72},{41,57,60,64,77,76},{43,53,59,64,74,79},
+}
+local lastLine={
+    {34,53,56,61,68,65},{41,53,56,63,72,68},{42,54,58,65,73,70},{37,56,60,65,72,77},
+    {39,55,58,63,75,70},{46,56,61,65,73,68},{44,55,60,63,72,67},{41,55,57,63,69,72},
+}
+
 Radio.tracks={
     {name="Riverlight",bpm=80,duration=24,decay=1.75,beat=riverBeat},
     {name="Blue Tram",bpm=96,duration=20,decay=3.1,beat=tramBeat},
@@ -97,11 +111,14 @@ Radio.tracks={
     {name="South Pier",bpm=75,duration=25.6,decay=1.65,beat=phrase(harbor,{0,4,5,0,3,6,0,4})},
     {name="Lanterns",bpm=100,duration=19.2,decay=2.8,beat=phrase(lanterns,{5,0,3,6,0,4,5,6})},
     {name="Snow Line",bpm=60,duration=32,decay=1.45,beat=phrase(summit,{0,2,3,4,5,0,6,0})},
+    {name="Quai Vert",bpm=72,duration=1920/72,decay=1.48,beat=phrase(pier,{3,0,6,0,4,0,5,4})},
+    {name="Arcade",bpm=90,duration=1920/90,decay=2.65,beat=phrase(arcade,{0,5,3,4,6,3,0,6})},
+    {name="Last Line",bpm=68,duration=1920/68,decay=1.22,beat=phrase(lastLine,{5,0,0,3,0,6,4,0})},
 }
 
 function Radio.new()
     return setmetatable({source=nil,volume=50,playing=false,paused=false,
-        index=1,duration=Radio.tracks[1].duration,loop=false,position=0,last=-1,
+        index=1,duration=Radio.tracks[1].duration,loop=false,shuffle=true,queue={},position=0,last=-1,
         voices={},bank=0,nextBeat=-1,blend=0,elapsed=0,waiting=0,failed=false},Radio)
 end
 
@@ -138,6 +155,7 @@ function Radio:sync(source,volume,paused)
     if source~=self.source then
         for _,voice in self.voices do voice.sound:Destroy() end
         self.voices={}
+        table.clear(self.queue)
         self.bank,self.blend,self.nextBeat=0,0,-1
         self.source=source
         self.position,self.last,self.playing=0,-1,false
@@ -160,9 +178,9 @@ function Radio:play()
             local sound=Instance.new("Sound")
             sound.Name="Riverlight"..n
             sound.SoundId="rbxasset://sounds/volume_slider.ogg"
-            sound.RollOffMode=Enum.RollOffMode.InverseTapered
-            sound.RollOffMinDistance=12
-            sound.RollOffMaxDistance=42
+            sound.RollOffMode=Enum.RollOffMode.LinearSquare
+            sound.RollOffMinDistance=3
+            sound.RollOffMaxDistance=54
             sound.Volume=0
             local eq=Instance.new("EqualizerSoundEffect")
             eq.HighGain=-10
@@ -180,16 +198,44 @@ function Radio:stop()
     self:silence()
 end
 
-function Radio:rewind()
+-- Перемотка сбрасывает оба банка, сохраняя состояние воспроизведения.
+function Radio:seek(seconds)
+    if not self.source then return end
     self:silence()
-    self.position,self.last,self.elapsed=0,-1,0
+    self.position,self.last,self.elapsed=math.clamp(seconds,0,self.duration-0.001),-1,0
     self.bank,self.blend,self.nextBeat=0,0,-1
+end
+
+function Radio:rewind()
+    self:seek(0)
+end
+
+function Radio:mode(shuffle,loop)
+    self.shuffle,self.loop=shuffle,loop
+    table.clear(self.queue)
+    self:seek(self.position)
+end
+
+-- Прогноз следующего трека всегда совпадает с фактическим переходом.
+function Radio:upcoming()
+    if not self.shuffle then return self.index%#Radio.tracks+1 end
+    if #self.queue==0 then
+        for i=1,#Radio.tracks do
+            if i~=self.index then table.insert(self.queue,i) end
+        end
+        for i=#self.queue,2,-1 do
+            local j=math.random(i)
+            self.queue[i],self.queue[j]=self.queue[j],self.queue[i]
+        end
+    end
+    return self.queue[#self.queue]
 end
 
 function Radio:select(index)
     local track=Radio.tracks[index]
     if not self.source or not track then return end
     self:rewind()
+    table.clear(self.queue)
     self.index,self.duration=index,track.duration
     self:play()
 end
@@ -223,7 +269,8 @@ function Radio:advance(dt)
                 old.sound:Stop()
             end
             self.bank=7-self.bank
-            self.index=self.index%#Radio.tracks+1
+            self.index=self:upcoming()
+            if self.shuffle then table.remove(self.queue) end
             self.duration=Radio.tracks[self.index].duration
         end
         self.last,self.nextBeat=self.nextBeat,-1
@@ -250,7 +297,7 @@ function Radio:advance(dt)
     if overlap>=0 and fade>0 then
         local t=overlap/fade
         self.blend=t*t*(3-2*t)
-        self.nextBeat=playBank(Radio.tracks[self.index%#Radio.tracks+1],7-self.bank,overlap,self.nextBeat)
+        self.nextBeat=playBank(Radio.tracks[self:upcoming()],7-self.bank,overlap,self.nextBeat)
     elseif self.nextBeat~=-1 then
         for i=1,7 do self.voices[7-self.bank+i].gain=0 end
         self.nextBeat=-1

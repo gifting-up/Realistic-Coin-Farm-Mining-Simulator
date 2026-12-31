@@ -1,5 +1,7 @@
 --!strict
 local Farm = {}
+Farm.version = "v0.1.0"
+Farm.internalVersion = "v0.10"
 Farm.price = 140
 Farm.coin = 10
 Farm.speakerPrice = 25
@@ -97,9 +99,10 @@ local function machine()
         parts={} :: Installed, fault="", wear=0, services=0}
 end
 type Machine = typeof(machine())
+type Report = {start:number,minutes:number,stock:number,due:number,rent:number,trip1:number,trip2:number}
 
 function Farm.new()
-    return {alarm=7,ecoView=false,clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
+    return {paper=1,report=nil :: Report?,alarm=7,ecoView=false,clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
         boxes={} :: Owned, gear={} :: Owned, parts={} :: Owned,
         cash=24000, stock=0, seconds=0, sold=false, repaired=false,
         lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: Machine?}
@@ -260,7 +263,7 @@ end
 local function validMachine(pc:any,index:number,owned:Owned,used:{[string]:number}):boolean
     if type(pc)~="table" then return false end
     for key,default in machine() :: {[string]:any} do
-        local optional=key=="alarm" or key=="ecoView" or key=="parts" or key=="wear" or key=="fault" or key=="services"
+        local optional=key=="parts" or key=="wear" or key=="fault" or key=="services"
         if not (optional and pc[key]==nil) and type(pc[key])~=type(default) then return false end
     end
     if pc.fault and pc.fault~="" and pc.fault~="fan" and pc.fault~="paste" then return false end
@@ -278,7 +281,7 @@ end
 function Farm.valid(value:any):boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() :: {[string]:any} do
-        local optional=key=="alarm" or key=="ecoView" or key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
+        local optional=key=="paper" or key=="alarm" or key=="ecoView" or key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
             or key=="rent" or key=="history" or key=="speaker" or key=="volume"
             or key=="boxes" or key=="parts" or key=="gear"
         if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
@@ -296,6 +299,19 @@ function Farm.valid(value:any):boolean
     end
     if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
+    if value.paper and (value.paper%1~=0 or value.paper<1 or value.paper>4) then return false end
+    if value.report~=nil then
+        if type(value.report)~="table" then return false end
+        for _,id in {"start","minutes","stock","due","rent","trip1","trip2"} do
+            local n=value.report[id]
+            if type(n)~="number" or not (math.abs(n)<math.huge) then return false end
+            if id=="start" or id=="trip1" or id=="trip2" or id=="minutes" then
+                local min=if id=="trip1" or id=="trip2" then -1 else 0
+                local max=if id=="minutes" then 1440 else 1439
+                if n%1~=0 or n<min or n>max then return false end
+            elseif n<0 then return false end
+        end
+    end
     if value.alarm and (value.alarm%1~=0 or value.alarm<0 or value.alarm>=24) then return false end
     if (value.clockShift or 0)%1~=0 or (value.clockShift or 0)<0 or (value.clockShift or 0)>=1440 then return false end
     local installed=value.gear or {}
@@ -339,6 +355,7 @@ function Farm.load(value:any):State?
     value.rent=value.rent or 0
     value.history=value.history or {}
     value.speaker=value.speaker or false
+    value.paper=value.paper or 1
     value.alarm=value.alarm or 7
     value.ecoView=value.ecoView or false
     value.clockShift=value.clockShift or 0
@@ -436,7 +453,23 @@ function Farm.tick(s: State)
     s.seconds += 1
 end
 
--- Деньги за оборудование сразу недоступны. Общий расчёт происходит при продаже ISK.
+-- Отчёт является разницей счётчиков за ночь, повторного начисления нет.
+function Farm.sleepTick(s:State,minutes:number)
+    local r=s.report
+    if not r then return end
+    local oldStock,oldDue,oldRent=s.stock,s.due,s.rent
+    for _=1,minutes do
+        local first,second=s.pcs[1].on,s.pcs[2] and s.pcs[2].on
+        Farm.tick(s)
+        r.minutes+=1
+        if first and not s.pcs[1].on then r.trip1=(r.start+r.minutes)%1440 end
+        if second and not s.pcs[2].on then r.trip2=(r.start+r.minutes)%1440 end
+    end
+    r.stock+=s.stock-oldStock
+    r.due+=s.due-oldDue
+    r.rent+=s.rent-oldRent
+end
+
 function Farm.available(s: State): number
     return s.cash-s.held
 end

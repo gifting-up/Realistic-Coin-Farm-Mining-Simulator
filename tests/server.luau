@@ -40,12 +40,13 @@ local room={new=function(slot,interact,unpackItem,farm)
     assert(farm==Farm)
     stations[slot]=interact
     shelves[slot]=unpackItem
-    return {apartment={
+    return {zone=function(p) return p.station end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
         near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="quay" or id=="alarm" or id=="sleep") end,
-        step=function() end,
+        step=function() end,audible=function() end,
         toggle=function(p) p.toggled=true end,
         rest=function(p,state) p.sleeping=state end,
-    },within=function(p,i) return i==p.station and not p.far end,arrive=function(p,i) p.station=i end,spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
+    },ride=function(p,t) p.tripTime=t; p.seated=true end,unseat=function(p) p.seated=false end,
+        within=function(p,i) return i==p.station and not p.far end,arrive=function(p,i) p.station=i end,spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
         home=function(p) p.far=false; p.outside=false; p.recovered=true end,
         outside=function(p) return p.outside end,
         nearBox=function(p,sku) return not p.far and p.data.boxes[sku] end,
@@ -364,6 +365,11 @@ heartbeat.fire(4)
 assert(not owner.sleeping and not owner.root.Anchored and owner.screen=="walk")
 assert(owner.data.seconds==snapshot.seconds and Route.minutes(snapshot.seconds,owner.data.clockShift)==420)
 assert(owner.data.stock>0 and owner.data.stock==snapshot.stock and owner.data.rent==snapshot.rent)
+assert(owner.data.report.minutes==skip and owner.data.report.stock==snapshot.stock)
+assert(owner.data.report.trip1>=0 and owner.data.report.trip2==-1 and Farm.valid(owner.data))
+cmd(owner,"paper",3)
+cmd(owner,"paper",8)
+assert(owner.data.paper==3)
 assert(owner.data.due==snapshot.due and owner.data.cash==snapshot.cash and owner.data.pcs[1].trip)
 stations[3](owner,"board")
 assert(owner.screen=="walk")
@@ -373,13 +379,13 @@ assert(owner.station==1)
 stations[3](owner,"board")
 assert(owner.screen=="ride" and owner.root.Anchored)
 heartbeat.fire(2)
-assert(owner.screen=="ride" and owner.data.seconds==3)
+assert(owner.screen=="ride" and owner.data.seconds==3 and owner.seated and owner.tripTime>=3)
 owner.data.seconds=32
 cmd(owner,"exit")
 assert(owner.screen=="ride")
 owner.data.seconds=58
 cmd(owner,"exit")
-assert(owner.screen=="walk" and owner.station==2)
+assert(owner.screen=="walk" and owner.station==2 and not owner.seated)
 stations[3](owner,"board")
 cmd(owner,"pause")
 cmd(owner,"resume")
@@ -410,5 +416,30 @@ assert(idle.stock==owner.data.stock and idle.due==owner.data.due and idle.rent==
 stations[3](owner,"ride")
 assert(owner.screen=="ride" and owner.root.Anchored)
 cmd(owner,"close")
+clock+=2
+owner.data.cash=60000
+owner.kiosk="market"
+owner.far=true
+stations[3](owner,"market")
+assert(owner.screen=="walk")
+owner.far=false
+stations[3](owner,"market")
+assert(owner.screen=="market" and owner.root.Anchored)
+local running=owner.data.pcs[1].on
+cmd(owner,"power",1)
+assert(owner.data.pcs[1].on==running)
+cmd(owner,"pause")
+cmd(owner,"resume")
+assert(owner.screen=="market")
+cmd(owner,"order",{ram1=1})
+assert(owner.data.boxes.ram1==1)
+cmd(owner,"close")
+owner.kiosk="civic"
+stations[3](owner,"civic")
+assert(owner.screen=="civic" and owner.root.Anchored)
+cmd(owner,"order",{ram1=2})
+assert(owner.data.boxes.ram1==1)
+cmd(owner,"close")
+assert(owner.screen=="walk" and not owner.root.Anchored)
 game.close()
 assert(db["1"].owner=="" and db["2"].owner=="" and db["4"].owner=="")

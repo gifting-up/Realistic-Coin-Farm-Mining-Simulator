@@ -1,5 +1,5 @@
 -- Сигналы и затухание проверяются без доступа к аудиодвижку Roblox.
-local Enum={RollOffMode={InverseTapered="InverseTapered"}}
+local Enum={RollOffMode={LinearSquare="LinearSquare"}}
 local created=0
 local Instance={}
 function Instance.new(class)
@@ -23,14 +23,15 @@ radio:sync(speaker,50,false)
 radio:play()
 radio:advance(0.01)
 local bass=radio.voices[1].sound
-assert(#radio.tracks==6 and not radio.loop and radio.index==1 and radio.duration==24)
-assert(bass.Parent==speaker and bass.Volume>0.23 and bass.RollOffMinDistance>7)
+assert(#radio.tracks==9 and radio.shuffle and not radio.loop and radio.index==1 and radio.duration==24)
+assert(bass.Parent==speaker and bass.Volume>0.23 and bass.RollOffMinDistance==3 and bass.RollOffMaxDistance==54 and bass.RollOffMode=="LinearSquare")
 radio:sync(speaker,0,false)
 assert(bass.Volume==0)
 radio:sync(speaker,100,false)
 assert(bass.Volume>0)
 radio:select(0)
 assert(radio.index==1 and radio.position==0.01)
+radio:mode(false,false)
 radio:select(2)
 assert(radio.playing and radio.duration==20 and radio.position==0)
 radio:advance(0.25)
@@ -49,8 +50,8 @@ for i=1,7 do a+=radio.voices[i].sound.Volume; b+=radio.voices[i+7].sound.Volume 
 assert(a>0 and b>0 and a+b<=0.940001)
 radio:advance(1.3)
 assert(radio.index==3 and radio.playing and math.abs(radio.position-2.1)<0.001)
-radio:select(6)
-radio:advance(32.1)
+radio:select(9)
+radio:advance(radio.duration+0.1)
 assert(radio.index==1 and radio.playing and math.abs(radio.position-1.7)<0.001)
 radio:select(1)
 radio:advance(45)
@@ -81,5 +82,23 @@ for i,track in radio.tracks do
 end
 assert(patterns[1]~=patterns[2] and patterns[2]~=patterns[3] and patterns[1]~=patterns[3])
 assert(created==14)
+radio:mode(true,false)
+radio:select(1)
+local heard={[1]=true}
+for _=2,9 do
+    local expected=radio:upcoming()
+    radio:advance(radio.duration-radio.position-0.7)
+    assert(radio:upcoming()==expected)
+    radio:advance(0.75)
+    assert(radio.index==expected and not heard[expected])
+    heard[expected]=true
+end
+radio:seek(11)
+assert(radio.position==11 and radio.blend==0 and radio.playing)
+radio:seek(-10)
+assert(radio.position==0)
+radio:stop()
+radio:seek(100)
+assert(radio.position<radio.duration and not radio.playing)
 radio:sync(nil,50,false)
 assert(bass.destroyed and #radio.voices==0 and not radio.playing and radio.position==0)

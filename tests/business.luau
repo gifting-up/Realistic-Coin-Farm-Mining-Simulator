@@ -391,3 +391,24 @@ assert(Farm.assemble(auto,1) and not Farm.assemble(auto,1))
 assert(Farm.assemble(auto,2) and auto.pcs[2].parts.cpu=="cpu2" and auto.pcs[2].parts.gpu==nil)
 assert(Farm.inUse(auto,"gpu2")==1 and Farm.valid(auto))
 assert(auto.cash==balance and auto.held==reserved)
+
+-- Загрузка профиля до альфы и отчёта после ночной смены с двумя ПК.
+assert(Farm.version=="v0.1.0" and Farm.internalVersion=="v0.10")
+auto.paper=nil
+assert(Farm.load(auto) and auto.paper==1 and not auto.report and auto.cash==balance)
+auto.paper=0
+assert(not Farm.load(auto))
+auto.paper=4
+auto.report={start=1370,minutes=0,stock=0,due=0,rent=0,trip1=-1,trip2=-1}
+for _,pc in auto.pcs do pc.on=true end
+Farm.sleepTick(auto,120)
+Farm.sleepTick(auto,105)
+assert(Farm.load(auto) and auto.paper==4 and auto.report.minutes==225)
+assert(auto.report.trip1>0 and auto.report.trip2>0)
+assert(auto.report.stock==auto.stock and auto.report.due==auto.due and auto.report.rent==auto.rent)
+assert(auto.cash==balance and auto.held==reserved)
+auto.report.start=1/0
+assert(not Farm.load(auto))
+auto.report.start=0
+auto.report.minutes=-1
+assert(not Farm.load(auto))

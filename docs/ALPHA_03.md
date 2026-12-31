@@ -1,4 +1,4 @@
-# Alpha v0.3 • Рабочий стол FarmOS
+# Pre-alpha v0.3 • Рабочий стол FarmOS
 
 ## 1. Начало игры
 

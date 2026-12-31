@@ -45,12 +45,12 @@ local function mountains(origin,terrain)
     local peaks={{-82,34,25},{-57,53,22},{-38,28,30},{-18,44,21},
         {2,32,28},{20,57,26},{39,31,24},{56,45,19},{76,38,28}}
     local mats,fill={},{}
-    for a=1,44 do
+    for a=1,88 do
         mats[a],fill[a]={},{}
-        for b=1,18 do mats[a][b],fill[a][b]={},{} end
-        local x=a*4-90
-        for c=1,22 do
-            local z=90-c*4
+        for b=1,30 do mats[a][b],fill[a][b]={},{} end
+        local x=a*2-89
+        for c=1,32 do
+            local z=89.375-c*2.75
             local n=math.noise(x/20,z/14,0.73)
             local warp=x+4*n
             local spine=z-45+7*math.sin(x/17)+6*n
@@ -64,9 +64,9 @@ local function mountains(origin,terrain)
             local gully=1-math.min(1,math.abs(math.noise(warp/8,z/32,0.4))*4.2)
             local ledge=math.clamp((z-19+5*n)*1.6,0,9)
             local h=math.max(2,peak+ledge+8*n+5*math.noise(x/7,z/7,2.1)-gully*7)
-            h*=math.clamp(z/12,0,1)
-            local snowLine=36+7*math.noise(x/11,z/8,0.8)+gully*6
-            for b=1,18 do
+            h*=1.74*math.clamp(z/12,0,1)
+            local snowLine=63+12*math.noise(x/11,z/8,0.8)+gully*6
+            for b=1,30 do
                 local y=b*4-8
                 local coverage=math.clamp((h-y)/4,0,1)
                 mats[a][b][c]=if coverage==0 then Enum.Material.Air elseif y>snowLine then snow
@@ -75,37 +75,34 @@ local function mountains(origin,terrain)
             end
         end
     end
-    terrain:WriteVoxels(Region3.new(origin+v(-88,-4,-168),origin+v(88,68,-80)),4,mats,fill)
+    terrain:WriteVoxels(Region3.new(origin+v(-176,-4,-508),origin+v(176,116,-380)),4,mats,fill)
 end
 function World.new(spawn,path,transit,lighting,terrain)
     local origin=spawn-v(0,0.05,3)
     local city=Instance.new("Model")
     city.Name="Tsyuriz"
+    local k,shift=1,v(0,0,0)
     local function part(name,pose,w,h,d,color,mat,kind)
-        return make(city,name,pose+origin,w,h,d,color,mat,kind)
+        return make(city,name,pose+pose.Position*(k-1)+shift+origin,w*k,h*k,d*k,color,mat,kind)
     end
     terrain.WaterColor=rgb(34,78,92)
     terrain.WaterTransparency=0.6
     terrain.WaterReflectance=0.8
     terrain.WaterWaveSize=0.2
     terrain.WaterWaveSpeed=10
-    terrain:FillBlock(cf(origin+v(0,-4,-28)),v(240,8,24),Enum.Material.Water)
-    part("Quay",cf(0,-1.7,-14.5),238,4.4,3.2,stone,Enum.Material.Cobblestone)
-    part("OldTown",cf(0,-2.36,-94),240,5.75,108,stone,Enum.Material.Concrete)
-    part("Embankment",cf(0,-1.65,-40.22),240,4.82,0.69,stone,brick)
-    -- С обратной ветки виден берег за гаражом и дальний край озера.
-    part("Lawn",cf(0,-2.62,33),240,5.08,92,rgb(81,136,97),Enum.Material.Grass)
+    terrain:FillBlock(cf(origin+v(0,-10,-56)),v(384,12,48),Enum.Material.Water)
+    -- Берега и мосты находятся на сервере, дальние склоны видит только владелец.
     for _,side in {-1,1} do
-        part("Shore",cf(121*side,-2,-27),6,5.16,28,stone,Enum.Material.Rock)
-        for n=1,14 do
-            local hill=part("Hills",cf(side*(120+4*math.cos(n)),-2,n*16-159),31,42+18*math.sin(n*1.7),39,rgb(65,118,98),Enum.Material.Grass)
+        part("Shore",cf(194*side,-4,-56),6,9,49,stone,Enum.Material.Rock)
+        for n=1,18 do
+            local hill=part("Hills",cf(side*(222+4*math.cos(n)),-4,n*28-402),51,77+27*math.sin(n*1.7),54,rgb(65,118,98),Enum.Material.Grass)
             hill.Shape=Enum.PartType.Ball
         end
     end
-    for n=-3,3 do
-        part("Hills",cf(n*21,-1,65+4*math.cos(n)),39,42+13*math.cos(n*4),41,rgb(71,122,103),Enum.Material.Grass).Shape=Enum.PartType.Ball
+    for n=-5,5 do
+        part("Hills",cf(n*39,-2,137+4*math.cos(n)),58,69+21*math.cos(n*4),59,rgb(71,122,103),Enum.Material.Grass).Shape=Enum.PartType.Ball
     end
-    mountains(origin+v(0,0,-60),terrain)
+    mountains(origin,terrain)
     local windows,emitters={},{}
     local distant=Instance.new("Model")
     distant.Name="GardenDistrict"
@@ -163,41 +160,29 @@ function World.new(spawn,path,transit,lighting,terrain)
         smoke.Parent=vent
         table.insert(emitters,smoke)
     end
-    -- Под обе ветви пути зарезервированы коридоры по x=8 и x=28.
-    local function safe(x,half)
-        return math.abs(x-8)>half+2.7 and math.abs(x-28)>half+2.7
-    end
-    for j=-8,8 do
-        local x=j*6.92
-        if j~=-1 and j~=2 and j~=5 and safe(x,3.75) then house(x,-45.7-(j%2)*0.52,j) end
-    end
+    k=path.townScale
+    shift=v(0,-0.56*k,0)
+    for j,site in path.blocks do house(site[1]/k,site[2]/k,j) end
+    -- Снижаем детализацию только там, где нет проходимых фасадов.
+    k=1
+    shift=v(0,0,0)
     local oldCity=city
     city=distant
-    for j=0,6 do
-        house(-23-j*7.7,-88-(j%2)*2,j+3)
-        house(54+j*7.7,-110,j)
-    end
-    for _,x in {-13,44} do
-        part("Avenue",cf(x,0.59,-96),5.2,0.18,68,dark,Enum.Material.Asphalt)
-        for n=1,14 do
-            local z=-60-n*5
-            part("LaneMark",cf(x,0.69,z),0.14,0.02,2.4,cream)
-            if n%2==0 then
-                local post=x-math.sign(x)*3.25
-                part("LampPost",cf(post,3.47,z),0.17,5.9,0.17,dark,metal)
-                table.insert(windows,part("StreetLamp",cf(post,6.58,z),0.61,0.32,0.61,navy))
-            end
-            part("ParkTree",cf(x+math.sign(x)*4,2.64,z),0.49,4.25,0.49,dark,Enum.Material.Wood)
-            part("ParkCrown",cf(x+math.sign(x)*4,5.09,z),3.7,3.8,3.65,rgb(51,109+n*2,76),Enum.Material.Grass).Shape=Enum.PartType.Ball
+    for _,x in {-174,177} do
+        for n=1,15 do
+            local z=47-n*26
+            if z>=-80 and z<=-32 then continue end
+            part("ParkTree",cf(x,3.8,z),0.94,7.6,0.94,dark,Enum.Material.Wood)
+            part("ParkCrown",cf(x,9.12,z),6.6,7.7,6.6,rgb(54,130,93),Enum.Material.Grass).Shape=Enum.PartType.Ball
         end
     end
     city=oldCity
-    for x=-54,54,6 do
-        if not safe(x,1.6) then continue end
-        part("Trunk",cf(x,2.17,-40.94),0.51,3.3,0.52,rgb(106,81,57),Enum.Material.Wood)
-        part("Linden",cf(x,4.35,-40.94),3.1,3.95,2.58,rgb(70,136,92),Enum.Material.Grass).Shape=Enum.PartType.Ball
-        part("Lantern",cf(x+0.62,3.2,-40.55),0.19,0.63,0.18,gold,neon)
+    for _,x in {-161,-123,-97,-66,-35,-13,11,48,86,131,170} do
+        part("LampPost",cf(x,3.81,-85),0.21,7.62,0.21,dark,metal)
+        table.insert(windows,part("StreetLamp",cf(x,7.81,-85),0.74,0.4,0.74,navy))
     end
+    k=path.townScale
+    shift=v(-17.2,-0.56*k,-19.2)
     part("Abbey",cf(-6.9,5.13,-46),6.42,9.17,7,cream,brick)
     part("Arch",cf(-6.9,2.25,-42.41),1.81,3.4,0.2,dark)
     part("RoseWindow",cf(-6.9,6.2,-42.42)*rot(0,pi/2,0),0.26,3,3,navy).Shape=Enum.PartType.Cylinder
@@ -209,8 +194,8 @@ function World.new(spawn,path,transit,lighting,terrain)
         part("Spire",cf(x,19.1,-46),0.16,1.6,0.16,dark,metal)
     end
     part("ClockTower",cf(14,9.05,-46),4.72,17,4.6,cream,brick)
-    for _,k in {-1,1} do
-        part("ClockRoof",cf(14+1.35*k,20.23,-46)*rot(0,-k*pi/2,0),5.36,5.42,2.7,teal,Enum.Material.Slate,"WedgePart")
+    for _,side in {-1,1} do
+        part("ClockRoof",cf(14+1.35*side,20.23,-46)*rot(0,-side*pi/2,0),5.36,5.42,2.7,teal,Enum.Material.Slate,"WedgePart")
     end
     local dial=cf(14,14.2,-43.62)
     for _,layer in {{0,4.14,dark},{0.1,3.78,cream}} do
@@ -230,15 +215,16 @@ function World.new(spawn,path,transit,lighting,terrain)
         lighting.GlobalShadows=not eco
     end
     local night,lastLight
-    local function tick(time,shift)
-        local minutes=path.minutes(time,shift)
+    local function tick(time,clockShift)
+        local minutes=path.minutes(time,clockShift)
         local daylight=math.clamp(0.55+math.cos((minutes-720)*pi/720)*2.1,0,1)
         if not lastLight or math.abs(minutes-lastLight)>0.2 or (minutes%1==0 and minutes~=lastLight) then
             lastLight=minutes
             lighting.ClockTime=minutes/60
-            lighting.Brightness=0.76+daylight*0.76
-            lighting.Ambient=rgb(66,78,111):Lerp(rgb(83,92,102),daylight)
-            lighting.OutdoorAmbient=rgb(49,62,97):Lerp(rgb(109,121,133),daylight)
+            lighting.Brightness=1.02+daylight*1.02
+            lighting.ExposureCompensation=0.08-daylight*0.04
+            lighting.Ambient=rgb(82,93,123):Lerp(rgb(109,116,132),daylight)
+            lighting.OutdoorAmbient=rgb(81,93,122):Lerp(rgb(139,149,164),daylight)
         end
         if night~=(daylight<0.44) then
             night=daylight<0.44
@@ -247,8 +233,12 @@ function World.new(spawn,path,transit,lighting,terrain)
                 win.Material=if night then neon else Enum.Material.SmoothPlastic
             end
         end
-        hour.CFrame=dial*rot(0,0,-minutes*pi/360)*cf(0,0.51,0.255)+origin
-        minute.CFrame=dial*rot(0,0,-minutes*pi/30)*cf(0,0.74,0.329)+origin
+        local function hand(angle,y,z)
+            local p=dial*rot(0,0,angle)*cf(0,y,z)
+            return p+p.Position*(k-1)+shift+origin
+        end
+        hour.CFrame=hand(-minutes*pi/360,0.51,0.255)
+        minute.CFrame=hand(-minutes*pi/30,0.74,0.329)
         return travel(time)
     end
     tick(0,0)
