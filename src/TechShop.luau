@@ -69,6 +69,19 @@ function TechShop.new(ui)
     summary.Size=UDim2.new(1,-14,0,68)
     local notes=text(detail,4,145,0,55,14,muted)
     notes.Size=UDim2.new(1,-14,0,55)
+    local specs=text(detail,4,0,0,50,14,sky)
+    specs.Name="ProductSpecs"
+    specs.Size=UDim2.new(1,-14,0,50)
+    local quick={}
+    for i=1,2 do
+        local b=text(detail,0,0,0,40,14,white,tile)
+        b.Name="AutoBuild"..i
+        b.Size=UDim2.new(0.5,-8,0,42)
+        quick[i]=b
+        b.Activated:Connect(function()
+            if b.Visible and b.Interactable then ui.event:FireServer("assemble",i) end
+        end)
+    end
     local footer=box(root,"Frame",0,0,0,0,nil)
     local buttons={}
     local function actionButton(id)
@@ -198,13 +211,16 @@ function TechShop.new(ui)
         label.Visible=not compact
         name.Position=UDim2.fromOffset(if compact then 9 else 82,if compact then 0 else 27)
         name.Size=UDim2.new(1,if compact then -18 else -94,0,38)
-        local bodyHeight=if compact and right>=334 then 59 else 68
+        local bodyHeight=if right>=334 then 65 else 88
         summary.Position=UDim2.fromOffset(4,headerHeight+3)
         summary.Size=UDim2.new(1,-14,0,bodyHeight)
         notes.Position=UDim2.fromOffset(4,headerHeight+bodyHeight+4)
-        local noteHeight=if compact then 36 else 55
+        local noteHeight=if right>=334 then 48 else 68
         notes.Size=UDim2.new(1,-14,0,noteHeight)
-        detail.CanvasSize=UDim2.fromOffset(0,headerHeight+bodyHeight+noteHeight+5)
+        local line=headerHeight+bodyHeight+noteHeight+6
+        specs.Position=UDim2.fromOffset(4,line)
+        for i,b in quick do b.Position=UDim2.new((i-1)*0.5,3,0,line+53) end
+        detail.CanvasSize=UDim2.fromOffset(0,line+(if api.tab==3 then 100 else 54))
         for id,icon in art do
             local item=Farm.byId[sku]
             icon.Visible=not compact and item~=nil and id==(if item.kind=="gear" then item.id else item.kind)
@@ -247,12 +263,34 @@ function TechShop.new(ui)
         local currency=tr(" Рб"," Rb")
         label.Text=category(id,kind,tr).."    /    "..item.price..currency
         name.Text=item.name
-        summary.Text=if ui.language()=="ru" then item.ru else item.en
+        summary.Text=tr("Описание   /   ","Overview   /   ")..(if ui.language()=="ru" then item.ru else item.en)
+        local details={
+            pc="A2   ·   DDR4   ·   450 W   ·   150 / 350 W",
+            desk=tr("Сталь и дерево   ·   8,5 × 4,35 stud","Steel and wood   ·   8.5 × 4.35 stud"),
+            lounge=tr("ПК 01   ·   ткань   ·   металл   ·   5 колёс","PC 01   ·   fabric   ·   metal   ·   5 wheels"),
+            chair=tr("ПК 02   ·   ткань   ·   высокая спинка","PC 02   ·   fabric   ·   high back"),
+            monitor=tr("ПК 02   ·   24″   ·   FarmOS","PC 02   ·   24″   ·   FarmOS"),
+            keyboard=tr("ПК 02   ·   проводная   ·   NumPad","PC 02   ·   wired   ·   NumPad"),
+            mouse=tr("ПК 02   ·   проводная   ·   2 боковые кнопки","PC 02   ·   wired   ·   2 side buttons"),
+            speaker=tr("ПК 01   ·   USB   ·   LumaWave   ·   6 треков","PC 01   ·   USB   ·   LumaWave   ·   6 tracks"),
+        }
+        specs.Text=tr("Параметры   /   ","Specs   /   ")..(details[id] or "")
         local tag=if kind=="gear" then id else kind
         for key,icon in art do icon.Visible=label.Visible and key==tag end
         notes.TextColor3=tone(muted)
         if kind~="gear" then
             notes.Text=fitLabel(item,1).."    •    "..fitLabel(item,2)
+            local comparisons={}
+            for i=1,2 do
+                local pc=data.pcs[i]
+                local mode=if pc and pc.turbo then tr("Турбо","Turbo") else tr("Эко","Eco")
+                local ok,why=Farm.compatible(pc,i,id)
+                local rate,watts=Farm.compare(pc,i,id)
+                local change=if ok then string.format(tr("%+.3f ISK/мин   %+d Вт","%+.3f ISK/min   %+d W"),rate,watts)
+                    else reason(why,tr)
+                comparisons[i]=tr("ПК 0","PC 0")..i.."   ·   "..mode.."   ·   "..change
+            end
+            specs.Text=table.concat(comparisons,"\n")
             if working then
                 local info={}
                 for i,pc in data.pcs do
@@ -264,11 +302,19 @@ function TechShop.new(ui)
         elseif id=="lounge" then
             notes.Text=tr("Распакуй на стеллаже. Для второго места выбери Forma C2.","Unpack on the shelf. For the second desk choose Forma C2.")
         elseif id=="speaker" then
-            notes.Text=tr("Подключается к основному ПК. Управление в «Музыке».","Connects to your main PC. Use Music to control playback.")
+            notes.Text=tr("Подключается к основному ПК. Управление в LumaWave.","Connects to your main PC. Use LumaWave to control playback.")
         else
             notes.Text=tr("Для ПК 02. Сначала распакуй стол. Системником можно управлять с ПК 01.","For PC 02. Unpack the desk first. Control the tower remotely from PC 01.")
         end
+        if kind=="gear" then notes.Text=tr("Установка   /   ","Installation   /   ")..notes.Text end
         for i,pair in buttons do
+            local b=quick[i]
+            b.Visible=working and data.pcs[i]~=nil
+            if b.Visible then
+                b.Interactable=Farm.plan(data,i)~=nil
+                b.Text=tr("ПК 0","PC 0")..i.."  ·  "..(if b.Interactable then tr("Быстрая сборка","Quick build")
+                    elseif data.pcs[i].on then tr("Останови добычу","Stop mining") else tr("Нет улучшений","No upgrades"))
+            end
             pair.install.Visible=working
             pair.restore.Visible=working
             if working then
@@ -301,7 +347,7 @@ function TechShop.new(ui)
             else primary.Text=if confirm then tr("Подтвердить  ·  ","Confirm  ·  ")..cost..currency else tr("Заказать всё","Order all") end
         elseif st=="boxed" then
             local waitForDesk=Farm.onDesk[id] and not data.gear.desk
-            balance.Text=if waitForDesk then tr("Сначала нужен распакованный стол.","Unpack a desk first.") else tr("Коснись коробки на стеллаже слева.","Tap the box on the shelf to the left.")
+            balance.Text=if waitForDesk then tr("Сначала нужен распакованный стол.","Unpack a desk first.") else tr("Удерживай «Распаковать» у стеллажа.","Hold Unpack at the shelf.")
             balance.TextColor3=tone(if waitForDesk then coral else mint)
             primary.Text=if waitForDesk then tr("Найти стол","Find desk") else tr("Выйти к стеллажу","Leave PC for shelf")
         elseif st=="reserved" then

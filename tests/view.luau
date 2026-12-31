@@ -26,12 +26,18 @@ Enum.RenderPriority={Camera={Value=200}}
 local items={}
 
 local Instance={new=function(class,parent)
-    local obj={ClassName=class,Parent=parent,Triggered=signal(),MouseClick=signal(),Activated=signal(),Visible=true,
+    local obj={SetAttribute=function(self,k,value) self[k]=value end,ClassName=class,Parent=parent,Triggered=signal(),MouseClick=signal(),Activated=signal(),Visible=true,
         AbsolutePosition=v(0,0,0),FocusLost=signal(),IsLoaded=true,
         Play=function(self) self.played=(self.played or 0)+1 end,
         Stop=function(self) self.stopped=true end,
         Destroy=function(self) self.destroyed=true end,
-        AbsoluteSize={X=360,Y=760},GetChildren=function() return {} end,
+        AbsoluteSize={X=360,Y=760},GetChildren=function(self)
+            local children={}
+            for _,child in items do
+                if child.Parent==self and not child.destroyed then table.insert(children,child) end
+            end
+            return children
+        end,
         GetPropertyChangedSignal=function(self,name)
             self[name.."Changed"]=self[name.."Changed"] or signal()
             return self[name.."Changed"]
@@ -43,8 +49,10 @@ local meta={__mul=function(a,b) return a end}
 local function lookAt(a,b)
     return setmetatable({a,b,Inverse=function(self) return self end},meta)
 end
-local CFrame={lookAt=lookAt,new=function(pos) return {Position=pos} end}
-local workspace={CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
+local CFrame={lookAt=lookAt,new=function(pos,y,z)
+    return setmetatable({Position=if y then v(pos,y,z) else pos},meta)
+end,Angles=function() return setmetatable({},meta) end}
+local workspace={FindFirstChild=function() return nil end,CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
 local function find(key,value,clickable)
     local hits={}
     for _,obj in items do
@@ -66,7 +74,7 @@ local opened
 local room
 room=Room.new(1,function(_,id) opened=id end,function(_,id)
     if Farm.unpack(data,id) then room.update(data) end
-end,Farm,"ru-RU",Home)
+end,Farm,"ru-RU",Home,Route)
 room.update(data)
 assert(one("Name","Bedroom") and one("Name","Kitchen") and one("Name","Toilet"))
 assert(one("Name","Lumbar") and one("Name","LiftGrip") and one("Name","DPI"))
@@ -91,7 +99,7 @@ root.Position=v(-4,3,-11)
 assert(not room.near(player,1))
 root.Position=v(-4,3,-6)
 assert(not room.outside(player))
-assert(#find("ClassName","Seat")==1 and one("Name","SlidingDoor"))
+assert(#find("Name","DeskChair")==1 and one("Name","OakDoor"))
 assert(#find("Name","CoolerBlade")==7 and #find("Name","MemoryChip")==8)
 terminal.Triggered.fire(player)
 assert(opened==1)
@@ -264,7 +272,7 @@ local function order(id)
     assert(data.boxes[id] and one("Name","Box_"..id))
 end
 local function unpackFromShelf(id)
-    one("Name","Pick_"..id).MouseClick.fire(player)
+    one("Name","Unpack_"..id).Triggered.fire(player)
     assert(not data.boxes[id] and one("Name","Box_"..id).destroyed)
     screen("walk")
 end
@@ -276,7 +284,7 @@ assert(#Farm.catalog==16 and visible(one("Name","ShopSearch")))
 enterQuery("ВИДЕОКАРТА")
 assert(visible(one("Name","Product_gpu2")) and not visible(one("Name","Product_desk")))
 product("gpu2")
-assert(shown(Farm.byId.gpu2.ru))
+assert(shown("Описание   /   "..Farm.byId.gpu2.ru))
 assert(shown("ПК 01   Нужен БП мощнее    •    ПК 02   Нужен БП мощнее"))
 enterQuery("бп")
 assert(visible(one("Name","Product_psu2")) and not visible(one("Name","Product_gpu2")))
@@ -330,21 +338,21 @@ product("desk")
 click("Выйти к стеллажу")
 assert(lastAction=="close")
 screen("walk")
-one("Name","Pick_desk").MouseClick.fire(player)
+one("Name","Unpack_desk").Triggered.fire(player)
 assert(data.boxes.desk and not data.gear.desk)
 root.Position=v(-11,3.8,5)
 assert(room.nearBox(player,"pc") and not one("Name","Unpack_pc").Enabled)
-one("Name","Pick_pc").MouseClick.fire(player)
+one("Name","Unpack_pc").Triggered.fire(player)
 assert(not data.pcs[2])
 one("Name","Unpack_desk").Triggered.fire(player)
 assert(data.gear.desk and not data.boxes.desk and one("Name","Unpack_pc").Enabled)
 unpackFromShelf("pc")
-assert(#find("Name","Case")==2 and #find("Name","Monitor")==1 and #find("ClassName","Seat")==1)
+assert(#find("Name","Case")==2 and #find("Name","Monitor")==1 and #find("Name","DeskChair")==1)
 assert(not Farm.ready(data,2))
 for _,id in {"keyboard","mouse","monitor","chair"} do unpackFromShelf(id) end
 room.update(data)
 assert(Farm.ready(data,2) and #find("Name","PC02")==1 and #find("Name","Monitor")==2)
-assert(#find("ActionText","FarmOS")==2 and #find("ClassName","Seat")==2)
+assert(#find("ActionText","FarmOS")==2 and #find("Name","DeskChair")==2)
 assert(#find("Name","RAM")==4 and #find("Name","GPU_Fan")==3)
 assert(#find("Name","Keycap")>120 and #find("Name","MouseButton")==4)
 assert(#find("Name","AirVent")==11 and find("Name","Monitor")[2].Size.x>mainWidth)
@@ -396,6 +404,9 @@ click("TechShop")
 click("Сборка")
 product("gpu2")
 assert(not one("Name","Fit1").Interactable)
+assert(visible(one("Name","AutoBuild1")) and one("Name","AutoBuild1").Interactable)
+one("Name","AutoBuild1").Activated.fire()
+assert(lastAction=="assemble" and lastIndex==1)
 product("psu2")
 click("ПК 01  ·  Установить")
 assert(lastAction=="fit" and lastIndex==1 and lastSKU=="psu2")
@@ -415,7 +426,7 @@ room.update(data)
 assert(one("Name","Component_gpu2").destroyed)
 screen(1)
 click("×")
-click("Браузер")
+click("Alpenet")
 click("Энергия")
 assert(visible(one("Text","Энергосеть")))
 click("‹")
@@ -436,7 +447,7 @@ screen(1)
 click("Остановить")
 assert(lastAction=="stop" and lastIndex==1)
 click("×")
-click("Музыка")
+click("LumaWave")
 click("Купить колонку")
 assert(shown("Не хватает 25.00 Рб"))
 data.cash+=25*600
@@ -461,10 +472,10 @@ click("Воспроизвести")
 services.RunService.Heartbeat.fire(0.1)
 assert(sound.Parent==room.speaker() and sound.played==1 and sound.Volume>0)
 services.RunService.Heartbeat.fire(24)
-assert(sound.played==2)
+assert(shown("LO-FI    /    96 BPM"))
 click("−")
 assert(lastAction=="volume" and lastIndex==-10)
-click("Повтор трека")
+click("По порядку")
 services.RunService.Heartbeat.fire(24.1)
 assert(shown("LO-FI    /    96 BPM"))
 one("Name","Track3").Activated.fire()
@@ -559,7 +570,7 @@ assert(secondStation.destroyed and not room.near(player,2))
 assert(oldSpeaker.destroyed and not room.speaker())
 data=Farm.new()
 screen("walk")
-assert(sound.destroyed and #find("ClassName","Sound")==7)
+assert(sound.destroyed and #find("ClassName","Sound")==14)
 
 -- Отдельная корзина компонентов и доступность кресла для основного ПК.
 screen(1)
@@ -592,7 +603,7 @@ services.RunService.RenderStepped.fire(0.05)
 assert(camera.CameraType=="Scriptable" and camera.FieldOfView==74 and not prompts.Enabled)
 click("Outside")
 services.RunService.RenderStepped.fire(0.05)
-assert(camera.CFrame[1].Y==9.5 and shown("Inside"))
+assert(camera.CFrame[1].Y==11.1 and shown("Inside"))
 click("Return to garage")
 assert(lastAction=="close")
 screen("walk")
@@ -605,3 +616,10 @@ assert(lastAction=="close")
 screen("walk")
 assert(not visible(one("Name","ReturnFromTrip")))
 assert(camera.CameraType=="Custom" and camera.FieldOfView==70 and prompts.Enabled)
+assert(not visible(one("Name","LocalTime")))
+screen(1)
+services.RunService.RenderStepped.fire(0.05)
+assert(visible(one("Name","LocalTime")) and shown("Aurum R6") and shown("Alpenet") and shown("LumaWave"))
+click("Aurum R6")
+services.RunService.RenderStepped.fire(0.05)
+assert(not visible(one("Name","LocalTime")))

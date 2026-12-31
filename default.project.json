@@ -4,13 +4,14 @@
     "$className": "DataModel",
     "Lighting": {
       "$properties": {
-        "Brightness": 2.35,
+        "Brightness": 1.52,
+        "ExposureCompensation": -0.32,
         "ClockTime": 14,
-        "GlobalShadows": false,
+        "GlobalShadows": true,
         "Ambient": [
-          0.48,
-          0.55,
-          0.64
+          0.29,
+          0.32,
+          0.38
         ]
       }
     },

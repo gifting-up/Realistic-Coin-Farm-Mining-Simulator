@@ -45,8 +45,8 @@ local catalog: {Item} = {
         ru="Проводная мышь ПК 02 с колесом и боковыми клавишами. Ставится справа на втором столе. Нужна для локального управления.",
         en="Wired PC 02 mouse with scroll wheel and side keys. Sits on the right of the second desk. Required for local control."},
     {id="speaker", kind="gear", name="Pulse S1", price=Farm.speakerPrice,
-        ru="Активная USB-колонка с двумя динамиками. Ставится на основной стол. После распаковки открой «Музыку» на ПК 01.",
-        en="Powered USB speaker with two drivers. Fits on the main desk. Open Music on PC 01 after unpacking."},
+        ru="Активная USB-колонка с двумя динамиками. Ставится на основной стол. После распаковки открой LumaWave на ПК 01.",
+        en="Powered USB speaker with two drivers. Fits on the main desk. Open LumaWave on PC 01 after unpacking."},
     {id="gpu1", kind="gpu", name="Flux M6 · 6 GB", price=82, eco=180, turbo=250, ecoRate=2, turboRate=2.75,
         ru="Видеокарта 6 ГБ. На штатной системе 2 / 2,75 ISK/мин при 180 / 250 Вт. Нужен БП от 300 Вт. Учитывай остальные улучшения.",
         en="6 GB graphics card. On a stock system 2 / 2.75 ISK/min at 180 / 250 W. Needs at least 300 W PSU. Allow for other upgrades."},
@@ -99,7 +99,7 @@ end
 type Machine = typeof(machine())
 
 function Farm.new()
-    return {clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
+    return {alarm=7,ecoView=false,clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
         boxes={} :: Owned, gear={} :: Owned, parts={} :: Owned,
         cash=24000, stock=0, seconds=0, sold=false, repaired=false,
         lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: Machine?}
@@ -183,6 +183,61 @@ function Farm.fit(s:State,index:number,sku:string):boolean
     return true
 end
 
+-- Перебор ограничен четырьмя слотами и текущим каталогом (не более 81 варианта).
+-- При одинаковой добыче выбираем меньшую нагрузку, затем оставляем текущий набор.
+function Farm.plan(s:State,index:number):Installed?
+    local pc=s.pcs[index]
+    if not pc or pc.on then return nil end
+    local order={"psu","gpu","cpu","ram"}
+    local options:{[string]:{string}}={}
+    for _,kind in order do options[kind]={""} end
+    for _,item in catalog do
+        if item.kind~="gear" and (pc.parts[item.kind]==item.id or Farm.qty(s.parts[item.id])>Farm.inUse(s,item.id)) then
+            table.insert(options[item.kind],item.id)
+        end
+    end
+    local function score(parts:Installed)
+        local spec=calculate(index,parts)
+        return if pc.turbo then spec.turboRate*10000-spec.turbo else spec.ecoRate*10000-spec.eco
+    end
+    local best=score(pc.parts)
+    local result:Installed?=nil
+    local parts:Installed={}
+    local function trySlot(i:number)
+        local kind=order[i]
+        if i>#order then
+            if checkParts(index,parts) then
+                local value=score(parts)
+                if value>best then
+                    best,result=value,table.clone(parts)
+                end
+            end
+            return
+        end
+        for _,id in options[kind] do
+            parts[kind]=if id=="" then nil else id
+            trySlot(i+1)
+        end
+    end
+    trySlot(1)
+    return result
+end
+function Farm.assemble(s:State,index:number):boolean
+    local parts=Farm.plan(s,index)
+    if not parts then return false end
+    s.pcs[index].parts=parts
+    return true
+end
+function Farm.compare(pc:Machine?,index:number,sku:string):(number,number)
+    local item=byId[sku]
+    local parts:Installed=if pc then table.clone(pc.parts) else {}
+    local before=calculate(index,parts)
+    parts[item.kind]=sku
+    local after=calculate(index,parts)
+    if pc and pc.turbo then return after.turboRate-before.turboRate,after.turbo-before.turbo end
+    return after.ecoRate-before.ecoRate,after.eco-before.eco
+end
+
 function Farm.ready(s:State,index:number):boolean
     if not s.pcs[index] then return false end
     if index==2 then
@@ -205,7 +260,7 @@ end
 local function validMachine(pc:any,index:number,owned:Owned,used:{[string]:number}):boolean
     if type(pc)~="table" then return false end
     for key,default in machine() :: {[string]:any} do
-        local optional=key=="parts" or key=="wear" or key=="fault" or key=="services"
+        local optional=key=="alarm" or key=="ecoView" or key=="parts" or key=="wear" or key=="fault" or key=="services"
         if not (optional and pc[key]==nil) and type(pc[key])~=type(default) then return false end
     end
     if pc.fault and pc.fault~="" and pc.fault~="fan" and pc.fault~="paste" then return false end
@@ -223,7 +278,7 @@ end
 function Farm.valid(value:any):boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() :: {[string]:any} do
-        local optional=key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
+        local optional=key=="alarm" or key=="ecoView" or key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
             or key=="rent" or key=="history" or key=="speaker" or key=="volume"
             or key=="boxes" or key=="parts" or key=="gear"
         if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
@@ -241,6 +296,7 @@ function Farm.valid(value:any):boolean
     end
     if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
+    if value.alarm and (value.alarm%1~=0 or value.alarm<0 or value.alarm>=24) then return false end
     if (value.clockShift or 0)%1~=0 or (value.clockShift or 0)<0 or (value.clockShift or 0)>=1440 then return false end
     local installed=value.gear or {}
     local owned=value.parts or {}
@@ -283,6 +339,8 @@ function Farm.load(value:any):State?
     value.rent=value.rent or 0
     value.history=value.history or {}
     value.speaker=value.speaker or false
+    value.alarm=value.alarm or 7
+    value.ecoView=value.ecoView or false
     value.clockShift=value.clockShift or 0
     value.volume=value.volume or 80
     value.due=value.due or 0

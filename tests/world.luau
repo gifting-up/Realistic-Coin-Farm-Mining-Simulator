@@ -57,16 +57,16 @@ function terrain:WriteVoxels(region,step,mats,fill)
         end
     end
 end
-local tick=World.new(v(180,0.05,3),Route,Transit,lighting,terrain)
+local tick,quality=World.new(v(180,0.05,3),Route,Transit,lighting,terrain)
 assert(terrain.water[1].X==180 and terrain.water[1].Z== -28 and terrain.water[3]=="Water")
 assert(terrain.WaterColor[1]==34 and terrain.WaterColor[2]==78 and terrain.WaterColor[3]==92)
 assert(terrain.WaterWaveSize==0.2 and terrain.WaterWaveSpeed==10 and terrain.WaterTransparency==0.6 and terrain.WaterReflectance==0.8)
 assert(#find("Name","Tram")==1 and #find("Name","Launch")==1 and #find("Name","Wheel")==8)
 assert(#find("Name","PassengerSeat")==8 and #find("Name","Pantograph")==4)
 assert(#find("Name","Sleeper")==math.ceil(Route.length/1.25) and #find("Name","Rail")==math.ceil(Route.length/2)*2)
-assert(#find("Name","CatenaryMast")==17 and #find("Name","ContactWire")==68)
-for _,post in find("Name","CatenaryMast") do assert(math.abs(post.CFrame.Position.Z+52)>2.7) end
-assert(#find("Name","Platform")==2 and #find("Name","Barrier")==4)
+assert(#find("Name","CatenaryMast")>=27 and #find("Name","ContactWire")==120)
+for _,post in find("Name","CatenaryMast") do assert(math.abs(post.CFrame.Position.Z+66)>2.7) end
+assert(#find("Name","Platform")==4 and #find("Name","Barrier")==4)
 assert(#find("Name","BrickHouse")>6 and one("Name","Abbey") and one("Name","ClockTower"))
 assert(#find("Name","TileRoof")==#find("Name","BrickHouse")*2 and #find("Name","Gable")==#find("Name","TileRoof"))
 assert(#find("Name","ShopSign")==#find("Name","BrickHouse") and #find("Name","WhiteSmoke")==#find("Name","ShopSign"))
@@ -83,6 +83,13 @@ for _,w in find("ClassName","WeldConstraint") do
     assert(w.Part0==w.Part1.Parent.PrimaryPart and w.Part1==w.Parent and w.Part1.Anchored==false and w.Part1.Massless)
     welded[w.Part1]=true
 end
+for _,w in find("ClassName","Weld") do
+    assert(w.Part0==one("Name","Tram") and w.Part1==w.Parent and w.C0)
+    welded[w.Part1]=true
+end
+assert(#find("Name","Driver")==4 and one("Name","Cutter") and one("Name","Tender"))
+assert(#find("ClassName","Weld")==4)
+for _,dial in find("Name","Dial") do assert(dial.Material~="Neon") end
 for _,p in find("ClassName","Part") do
     if p.Parent.PrimaryPart and p~=p.Parent.PrimaryPart then assert(welded[p],p.Name) end
 end
@@ -93,9 +100,9 @@ local before=one("Name","MinuteHand").CFrame.Position
 local _,_,left=tick(29.5,0)
 assert(left==0.5 and (before-one("Name","MinuteHand").CFrame.Position).Magnitude>1)
 local b,s,t=tick(54,0)
-assert(s==2 and t==30 and b.Position.X==208 and math.abs(b.Position.Z+60)<0.001)
+assert(s==2 and t==30 and b.Position.X==188 and math.abs(b.Position.Z+32+Route.interval)<0.001)
 assert((tick(83.99,0).Position-b.Position).Magnitude<0.001)
-assert((tick(108,0).Position-a.Position).Magnitude<0.001)
+assert((tick(216,0).Position-a.Position).Magnitude<0.001)
 assert(Route.tram(30.1)-Route.tram(30)<Route.tram(42.1)-Route.tram(42))
 assert(Route.tram(54)-Route.tram(53.9)<Route.tram(42.1)-Route.tram(42))
 assert(Route.crossing(25,25)==1 and Route.crossing(0,25)==0)
@@ -103,7 +110,7 @@ assert(Route.crossing(Route.start+Route.half,Route.half+13,29)==0)
 assert(Route.crossing(Route.start+Route.half,Route.half+13,1)==1)
 assert(Route.minutes(109,Route.morning(109))==420)
 local last=a
-for step=1,1080 do
+for step=1,2160 do
     local cab=tick(step*0.1,0)
     assert((cab.Position-last.Position).Magnitude<0.45,"скачок трамвая")
     last=cab
@@ -113,7 +120,7 @@ end
 tick(600,0)
 assert(lighting.ClockTime==0 and lighting.Brightness<1.2)
 tick(1320,0)
-assert(lighting.ClockTime==12 and lighting.Brightness>2.3 and #items==count)
+assert(lighting.ClockTime==12 and lighting.Brightness>1.45 and lighting.Brightness<1.6 and #items==count)
 -- Проверка бокового габарита вагона при заходе на дуги и в створ домов.
 local fixed={}
 for _,id in {"CatenaryMast","BrickHouse","ClockTower","Abbey","GatePost","Platform","PlatformStep","Canopy","StationName","Column","Trunk","Shore","Hills"} do
@@ -129,9 +136,36 @@ local function clear(cab,obj)
     return math.abs(ca*x-sa*z)>1.93+c*w+s*d or math.abs(sa*x+ca*z)>5.67+s*w+c*d
         or math.abs(x)>w+c*1.93+s*5.67 or math.abs(z)>d+s*1.93+c*5.67
 end
+quality(true)
+assert(not find("Name","WhiteSmoke")[1].Enabled and terrain.WaterReflectance<0.2)
+quality(false)
+assert(find("Name","WhiteSmoke")[1].Enabled and terrain.WaterReflectance==0.8)
+assert(Route.length>250 and Route.lift==1.6)
 for n=0,480 do
     local cab=tick(30+n/20,0)
     for _,object in fixed do assert(clear(cab,object),object.Name.." / "..n) end
-    cab=tick(84+n/20,0)
-    for _,object in fixed do assert(clear(cab,object),object.Name.." / "..n) end
+    for station=1,3 do
+        cab=tick(30+54*station+n/20,0)
+        for _,object in fixed do assert(clear(cab,object),object.Name.." / "..station.." / "..n) end
+    end
+end
+-- Суда не пересекаются даже на поворотах. Защищаем ближайшую к ним кромку пирса.
+for frame=0,1800 do
+    local points={}
+    for i=1,3 do
+        local x,z=Route.boat(frame/20,i)
+        assert(z< -21 and z> -35 and x< -31 and x> -114)
+        for _,previous in points do assert((previous-v(x,0,z)).Magnitude>10.5) end
+        table.insert(points,v(x,0,z))
+    end
+end
+for i=1,4 do
+    local x,z=Route.platform(i)
+    local f=(i-1)*54
+    local cf,station,waitTime=tick(f+2,0)
+    assert(math.abs(cf.Position.Z-z)<1e-4 and math.abs(math.abs(cf.Position.X-180-x)-4.71)<1e-4)
+    assert(station==i and waitTime==28 and Route.open(f+1))
+    assert(math.abs(find("ClassName","Weld")[1].C0.Position.Z)>1.4)
+    tick(f+32,0)
+    assert(not Route.open(f+32) and math.abs(find("ClassName","Weld")[1].C0.Position.Z)<0.5)
 end

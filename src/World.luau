@@ -89,24 +89,27 @@ function World.new(spawn,path,transit,lighting,terrain)
     terrain.WaterReflectance=0.8
     terrain.WaterWaveSize=0.2
     terrain.WaterWaveSpeed=10
-    terrain:FillBlock(cf(origin+v(0,-4,-28)),v(160,8,24),Enum.Material.Water)
-    part("Quay",cf(0,-1.7,-14.5),158,4.4,3.2,stone,Enum.Material.Cobblestone)
-    part("OldTown",cf(0,-2.36,-68),164,5.75,56,stone,Enum.Material.Concrete)
-    part("Embankment",cf(0,-1.65,-40.22),160,4.82,0.69,stone,brick)
+    terrain:FillBlock(cf(origin+v(0,-4,-28)),v(240,8,24),Enum.Material.Water)
+    part("Quay",cf(0,-1.7,-14.5),238,4.4,3.2,stone,Enum.Material.Cobblestone)
+    part("OldTown",cf(0,-2.36,-94),240,5.75,108,stone,Enum.Material.Concrete)
+    part("Embankment",cf(0,-1.65,-40.22),240,4.82,0.69,stone,brick)
     -- С обратной ветки виден берег за гаражом и дальний край озера.
-    part("Lawn",cf(0,-2.62,33),164,5.08,92,rgb(81,136,97),Enum.Material.Grass)
+    part("Lawn",cf(0,-2.62,33),240,5.08,92,rgb(81,136,97),Enum.Material.Grass)
     for _,side in {-1,1} do
-        part("Shore",cf(82*side,-2,-27),6,5.16,28,stone,Enum.Material.Rock)
-        for n=1,10 do
-            local hill=part("Hills",cf(side*(75+6*math.cos(n)),-2,n*16-95),31,42+18*math.sin(n*1.7),39,rgb(65,118,98),Enum.Material.Grass)
+        part("Shore",cf(121*side,-2,-27),6,5.16,28,stone,Enum.Material.Rock)
+        for n=1,14 do
+            local hill=part("Hills",cf(side*(120+4*math.cos(n)),-2,n*16-159),31,42+18*math.sin(n*1.7),39,rgb(65,118,98),Enum.Material.Grass)
             hill.Shape=Enum.PartType.Ball
         end
     end
     for n=-3,3 do
         part("Hills",cf(n*21,-1,65+4*math.cos(n)),39,42+13*math.cos(n*4),41,rgb(71,122,103),Enum.Material.Grass).Shape=Enum.PartType.Ball
     end
-    mountains(origin,terrain)
-    local windows={}
+    mountains(origin+v(0,0,-60),terrain)
+    local windows,emitters={},{}
+    local distant=Instance.new("Model")
+    distant.Name="GardenDistrict"
+    distant.Parent=city
     local paints={rgb(222,181,134),rgb(180,113,88),rgb(209,193,166),rgb(187,157,126)}
     local roofs={rgb(139,60,48),rgb(86,109,119),rgb(160,95,65),rgb(97,76,77),rgb(52,112,112)}
     local names={"LINDEN","CAFÉ","WERK","BROT","UFER","MARKT","POST","HAUS"}
@@ -158,6 +161,7 @@ function World.new(spawn,path,transit,lighting,terrain)
         smoke.SpreadAngle=Vector2.new(5,5)
         smoke.Acceleration=v(0.18,0.4,0)
         smoke.Parent=vent
+        table.insert(emitters,smoke)
     end
     -- Под обе ветви пути зарезервированы коридоры по x=8 и x=28.
     local function safe(x,half)
@@ -165,8 +169,29 @@ function World.new(spawn,path,transit,lighting,terrain)
     end
     for j=-8,8 do
         local x=j*6.92
-        if j~=-1 and j~=2 and safe(x,3.75) then house(x,-45.7-(j%2)*0.52,j) end
+        if j~=-1 and j~=2 and j~=5 and safe(x,3.75) then house(x,-45.7-(j%2)*0.52,j) end
     end
+    local oldCity=city
+    city=distant
+    for j=0,6 do
+        house(-23-j*7.7,-88-(j%2)*2,j+3)
+        house(54+j*7.7,-110,j)
+    end
+    for _,x in {-13,44} do
+        part("Avenue",cf(x,0.59,-96),5.2,0.18,68,dark,Enum.Material.Asphalt)
+        for n=1,14 do
+            local z=-60-n*5
+            part("LaneMark",cf(x,0.69,z),0.14,0.02,2.4,cream)
+            if n%2==0 then
+                local post=x-math.sign(x)*3.25
+                part("LampPost",cf(post,3.47,z),0.17,5.9,0.17,dark,metal)
+                table.insert(windows,part("StreetLamp",cf(post,6.58,z),0.61,0.32,0.61,navy))
+            end
+            part("ParkTree",cf(x+math.sign(x)*4,2.64,z),0.49,4.25,0.49,dark,Enum.Material.Wood)
+            part("ParkCrown",cf(x+math.sign(x)*4,5.09,z),3.7,3.8,3.65,rgb(51,109+n*2,76),Enum.Material.Grass).Shape=Enum.PartType.Ball
+        end
+    end
+    city=oldCity
     for x=-54,54,6 do
         if not safe(x,1.6) then continue end
         part("Trunk",cf(x,2.17,-40.94),0.51,3.3,0.52,rgb(106,81,57),Enum.Material.Wood)
@@ -189,14 +214,21 @@ function World.new(spawn,path,transit,lighting,terrain)
     end
     local dial=cf(14,14.2,-43.62)
     for _,layer in {{0,4.14,dark},{0.1,3.78,cream}} do
-        part("Dial",dial*cf(0,0,layer[1])*rot(0,pi/2,0),0.15,layer[2],layer[2],layer[3],neon).Shape=Enum.PartType.Cylinder
+        part("Dial",dial*cf(0,0,layer[1])*rot(0,pi/2,0),0.15,layer[2],layer[2],layer[3],Enum.Material.SmoothPlastic).Shape=Enum.PartType.Cylinder
     end
     for n=0,11 do part("TickMark",dial*rot(0,0,n*pi/6)*cf(0,1.65,0.204),0.09,0.24,0.05,dark) end
-    local hour=part("HourHand",dial,0.17,1.07,0.07,dark)
-    local minute=part("MinuteHand",dial,0.1,1.55,0.05,dark)
+    part("ClockPin",dial*cf(0,0,0.39)*rot(0,pi/2,0),0.07,0.31,0.31,teal).Shape=Enum.PartType.Cylinder
+    local hour=part("HourHand",dial,0.24,1.12,0.07,rgb(19,31,43))
+    local minute=part("MinuteHand",dial,0.16,1.61,0.05,rgb(23,39,52))
     local travel=transit.new(city,origin,path,function(group,id,pose,w,h,d,c,mat)
         return make(group,id,pose+origin,w,h,d,c,mat)
     end,sign)
+    local function quality(eco)
+        distant.Parent=if eco then nil else city
+        for _,smoke in emitters do smoke.Enabled=not eco end
+        terrain.WaterReflectance=if eco then 0.15 else 0.8
+        lighting.GlobalShadows=not eco
+    end
     local night,lastLight
     local function tick(time,shift)
         local minutes=path.minutes(time,shift)
@@ -204,9 +236,9 @@ function World.new(spawn,path,transit,lighting,terrain)
         if not lastLight or math.abs(minutes-lastLight)>0.2 or (minutes%1==0 and minutes~=lastLight) then
             lastLight=minutes
             lighting.ClockTime=minutes/60
-            lighting.Brightness=1.14+daylight*1.21
-            lighting.Ambient=rgb(66,78,111):Lerp(rgb(122,140,163),daylight)
-            lighting.OutdoorAmbient=rgb(49,62,97):Lerp(rgb(139,152,166),daylight)
+            lighting.Brightness=0.76+daylight*0.76
+            lighting.Ambient=rgb(66,78,111):Lerp(rgb(83,92,102),daylight)
+            lighting.OutdoorAmbient=rgb(49,62,97):Lerp(rgb(109,121,133),daylight)
         end
         if night~=(daylight<0.44) then
             night=daylight<0.44
@@ -221,6 +253,6 @@ function World.new(spawn,path,transit,lighting,terrain)
     end
     tick(0,0)
     city.Parent=workspace
-    return tick
+    return tick,quality
 end
 return World

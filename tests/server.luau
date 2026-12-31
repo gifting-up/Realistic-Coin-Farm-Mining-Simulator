@@ -41,10 +41,11 @@ local room={new=function(slot,interact,unpackItem,farm)
     stations[slot]=interact
     shelves[slot]=unpackItem
     return {apartment={
-        near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="sleep") end,
+        near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="quay" or id=="alarm" or id=="sleep") end,
+        step=function() end,
         toggle=function(p) p.toggled=true end,
         rest=function(p,state) p.sleeping=state end,
-    },spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
+    },within=function(p,i) return i==p.station and not p.far end,arrive=function(p,i) p.station=i end,spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
         home=function(p) p.far=false; p.outside=false; p.recovered=true end,
         outside=function(p) return p.outside end,
         nearBox=function(p,sku) return not p.far and p.data.boxes[sku] end,
@@ -339,22 +340,47 @@ assert(owner.screen=="walk")
 owner.far=false
 stations[3](owner,"door")
 assert(owner.toggled and owner.screen=="walk")
+cmd(owner,"ecoView")
+assert(owner.data.ecoView)
+stations[3](owner,"alarm")
+assert(owner.data.alarm==10)
+for _=1,5 do stations[3](owner,"alarm") end
+assert(owner.data.alarm==7)
+owner.data.pcs[1].on=true
+local snapshot=copy(owner.data)
+local skip=(420-Route.minutes(snapshot.seconds,snapshot.clockShift))%1440
+for _=1,skip do Farm.tick(snapshot) end
 stations[3](owner,"sleep")
 assert(owner.sleeping and owner.screen=="sleep" and owner.root.Anchored)
 local atBed=owner.data.seconds
 heartbeat.fire(2)
+local pausedAt=owner.data.seconds
 cmd(owner,"pause")
 heartbeat.fire(8)
-assert(owner.sleeping and owner.screen=="pause" and owner.data.seconds==atBed)
+assert(owner.sleeping and owner.screen=="pause" and owner.data.seconds==pausedAt and pausedAt>atBed)
 cmd(owner,"resume")
 assert(owner.screen=="sleep")
 heartbeat.fire(4)
 assert(not owner.sleeping and not owner.root.Anchored and owner.screen=="walk")
-assert(owner.data.seconds==atBed and Route.minutes(atBed,owner.data.clockShift)==420)
-stations[3](owner,"ride")
+assert(owner.data.seconds==snapshot.seconds and Route.minutes(snapshot.seconds,owner.data.clockShift)==420)
+assert(owner.data.stock>0 and owner.data.stock==snapshot.stock and owner.data.rent==snapshot.rent)
+assert(owner.data.due==snapshot.due and owner.data.cash==snapshot.cash and owner.data.pcs[1].trip)
+stations[3](owner,"board")
+assert(owner.screen=="walk")
+owner.data.seconds=1
+stations[3](owner,"quay")
+assert(owner.station==1)
+stations[3](owner,"board")
 assert(owner.screen=="ride" and owner.root.Anchored)
 heartbeat.fire(2)
-assert(owner.screen=="ride" and owner.data.seconds==atBed+2)
+assert(owner.screen=="ride" and owner.data.seconds==3)
+owner.data.seconds=32
+cmd(owner,"exit")
+assert(owner.screen=="ride")
+owner.data.seconds=58
+cmd(owner,"exit")
+assert(owner.screen=="walk" and owner.station==2)
+stations[3](owner,"board")
 cmd(owner,"pause")
 cmd(owner,"resume")
 assert(owner.screen=="ride")
@@ -368,5 +394,21 @@ assert(owner.data.boxes.ram1==2 and owner.data.held==36*600)
 cmd(owner,"close")
 shelves[3](owner,"ram1")
 assert(owner.data.parts.ram1==2 and not owner.data.boxes.ram1)
+clock+=2
+cmd(owner,"assemble",1)
+assert(not owner.data.pcs[1].parts.ram)
+stations[3](owner,1)
+cmd(owner,"assemble",1)
+assert(owner.data.pcs[1].parts.ram=="ram1")
+cmd(owner,"close")
+local idle=copy(owner.data)
+stations[3](owner,"sleep")
+heartbeat.fire(1)
+cmd(owner,"close")
+assert(owner.screen=="walk" and idle.seconds<owner.data.seconds and idle.seconds+1440>owner.data.seconds)
+assert(idle.stock==owner.data.stock and idle.due==owner.data.due and idle.rent==owner.data.rent)
+stations[3](owner,"ride")
+assert(owner.screen=="ride" and owner.root.Anchored)
+cmd(owner,"close")
 game.close()
 assert(db["1"].owner=="" and db["2"].owner=="" and db["4"].owner=="")

@@ -19,9 +19,9 @@ try {
   await state.loadstring(radio.replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")),"radio simulation",true)();
   const view=readFileSync("tests/view.luau","utf8");
   const workshop=readFileSync("tests/workshop.luau","utf8");
-  const objects=view.split("-- RADIO_SOURCE")[0];
-  await state.loadstring(unit("Farm","Farm.luau")+objects+unit("Home","Home.luau")+unit("Room","Room.luau")+workshop,"workshop simulation",true)();
   const world=readFileSync("tests/world.luau","utf8");
+  const objects=view.split("-- RADIO_SOURCE")[0];
+  await state.loadstring(unit("Farm","Farm.luau")+objects+world.split("-- WORLD_SOURCE")[0]+route+unit("Home","Home.luau")+unit("Room","Room.luau")+workshop,"workshop simulation",true)();
   const town=world.replace("-- WORLD_SOURCE",()=>route+unit("Transit","Transit.luau")+unit("World","World.luau"));
   await state.loadstring(objects+town,"world simulation",true)();
   const scene=view.replace("-- HOME_SOURCE",()=>unit("Home","Home.luau")+route).replace("-- SHOP_SOURCE",()=>unit("TechShop","TechShop.luau")).replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")).replace("-- ROOM_SOURCE",()=>unit("Room","Room.luau"))

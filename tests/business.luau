@@ -363,3 +363,31 @@ assert(Farm.purchase(parts,"lounge") and Farm.unpack(parts,"lounge") and parts.g
 assert(not parts.gear.chair and Farm.valid(parts))
 parts.clockShift=nil
 assert(Farm.load(parts) and parts.clockShift==0)
+
+-- Настройки предыдущей версии необязательны. Быстрая сборка не меняет цены и резервы.
+local old=Farm.new()
+old.alarm,old.ecoView=nil,nil
+assert(Farm.load(old) and old.alarm==7 and old.ecoView==false)
+old.alarm=24
+assert(not Farm.valid(old))
+old.alarm=7.5
+assert(not Farm.valid(old))
+local auto=Farm.new()
+auto.cash=900*600
+assert(Farm.purchase(auto,"desk") and Farm.unpack(auto,"desk") and Farm.purchase(auto,"pc") and Farm.unpack(auto,"pc"))
+assert(Farm.order(auto,{gpu2=1,psu2=1,cpu1=1,ram1=1,cpu2=1}))
+assert(not Farm.assemble(auto,1))
+for _,id in {"gpu2","psu2","cpu1","ram1","cpu2"} do assert(Farm.unpack(auto,id)) end
+local balance,reserved=auto.cash,auto.held
+local more,deltaPower=Farm.compare(auto.pcs[1],1,"cpu1")
+assert(more==0.25 and deltaPower==10 and not next(auto.pcs[1].parts))
+auto.pcs[1].on=true
+assert(not Farm.plan(auto,1) and not Farm.assemble(auto,1))
+auto.pcs[1].on=false
+local plan=Farm.plan(auto,1)
+assert(plan.gpu=="gpu2" and plan.psu=="psu2" and plan.cpu=="cpu1" and plan.ram=="ram1")
+assert(not next(auto.pcs[1].parts))
+assert(Farm.assemble(auto,1) and not Farm.assemble(auto,1))
+assert(Farm.assemble(auto,2) and auto.pcs[2].parts.cpu=="cpu2" and auto.pcs[2].parts.gpu==nil)
+assert(Farm.inUse(auto,"gpu2")==1 and Farm.valid(auto))
+assert(auto.cash==balance and auto.held==reserved)
