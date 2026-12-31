@@ -4,7 +4,7 @@
     "$className": "DataModel",
     "Lighting": {"$properties":{"Brightness":2.35,"ClockTime":14,"GlobalShadows":false,"Ambient":[0.48,0.55,0.64]}},
     "Workspace":{"$properties":{"FallenPartsDestroyHeight":-50}},
-    "ReplicatedStorage":{"Farm":{"$path":"src/Farm.luau"},"Radio":{"$path":"src/Radio.luau"},"FarmEvent":{"$className":"RemoteEvent"}},
+    "ReplicatedStorage":{"Farm":{"$path":"src/Farm.luau"},"TechShop":{"$path":"src/TechShop.luau"},"Radio":{"$path":"src/Radio.luau"},"FarmEvent":{"$className":"RemoteEvent"}},
     "ServerScriptService": {
       "BusinessRules": {"$path":"src/BusinessRules.luau"},
       "Room": {"$path":"src/Room.luau"},

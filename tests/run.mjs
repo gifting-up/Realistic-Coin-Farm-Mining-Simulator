@@ -14,9 +14,14 @@ try {
   const server = readFileSync("tests/server.luau","utf8");
   const scenario=server.replace("-- SERVER_SOURCE",()=>sources["Server.server.luau"]);
   await state.loadstring(unit("Farm","Farm.luau")+scenario,"server simulation",true)();
+  const radio=readFileSync("tests/radio.luau","utf8");
+  await state.loadstring(radio.replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")),"radio simulation",true)();
   const view=readFileSync("tests/view.luau","utf8");
-  const scene=view.replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")).replace("-- ROOM_SOURCE",()=>unit("Room","Room.luau"))
+  const workshop=readFileSync("tests/workshop.luau","utf8");
+  const objects=view.split("-- RADIO_SOURCE")[0];
+  await state.loadstring(unit("Farm","Farm.luau")+objects+unit("Room","Room.luau")+workshop,"workshop simulation",true)();
+  const scene=view.replace("-- SHOP_SOURCE",()=>unit("TechShop","TechShop.luau")).replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")).replace("-- ROOM_SOURCE",()=>unit("Room","Room.luau"))
       .replace("-- CLIENT_SOURCE",()=>"local function bootClient()\n"+sources["FarmOS.client.luau"]+"\nend bootClient()");
   await state.loadstring(unit("Farm","Farm.luau")+scene,"view simulation",true)();
-  console.log("OK", (tests+"\n"+server+"\n"+view).match(/^assert\(/gm).length);
+  console.log("OK", (tests+"\n"+server+"\n"+radio+"\n"+workshop+"\n"+view).match(/^assert\(/gm).length);
 } finally { state.destroy(); }

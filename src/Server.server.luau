@@ -5,7 +5,14 @@ local Run=game:GetService("RunService")
 local Farm=require(Shared.Farm)
 local Room=require(script.Parent.Room)
 local event=Shared.FarmEvent
-local profiles,slots={},{false,false,false,false}
+type Session = {
+    slot:number, owner:string, data:Farm.State, savedAt:number, elapsed:number,
+    screen:string|number, active:boolean, room:any?, pausedFrom:(number|string)?,
+    resetToken:string?, resetUntil:number?, window:number?, requests:number?,
+    busy:boolean?, persistent:boolean?, warning:boolean?,
+}
+local profiles:{[Player]:Session}={}
+local slots={false,false,false,false}
 local session=game:GetService("HttpService"):GenerateGUID(false)
 local store
 if game.GameId~=0 then store=Storage:GetDataStore("CoinFarmAlpha1") end
@@ -52,7 +59,7 @@ local function join(p)
     local slot=table.find(slots,false)
     if not slot then p:Kick("4 workshops / Все мастерские заняты"); return end
     slots[slot]=true
-    local a={slot=slot,data=Farm.new(),active=false,screen="menu",elapsed=0,owner=session..":"..tostring(os.clock()),savedAt=os.clock()}
+    local a:Session={slot=slot,data=Farm.new(),active=false,screen="menu",elapsed=0,owner=session..":"..tostring(os.clock()),savedAt=os.clock()}
     profiles[p]=a
     if store then
         local ok,record=pcall(function()
@@ -79,11 +86,18 @@ local function join(p)
     if profiles[p]~=a then sync(p,a,true); return end
     a.room=Room.new(slot,function(visitor,station)
         if visitor~=p or profiles[p]~=a or not a.active or a.screen~="walk" then return end
-        if not a.data.pcs[station] or not a.room.near(p,station) then return end
+        if not Farm.ready(a.data,station) or not a.room.near(p,station) then return end
         a.screen=station
         freeze(p,a)
         send(p,a)
-    end)
+    end,function(visitor,sku)
+        if visitor~=p or profiles[p]~=a or not a.active or a.screen~="walk" then return end
+        if not a.data.boxes[sku] or not a.room.nearBox(p,sku) then return end
+        if Farm.unpack(a.data,sku) then
+            a.room.update(a.data)
+            send(p,a)
+        end
+    end,Farm,p.LocaleId)
     a.room.update(a.data)
     p.RespawnLocation=a.room.spawn
     p.CharacterAdded:Connect(function(char)
@@ -111,8 +125,8 @@ local function leave(p)
     pending-=1
 end
 
-local commands={stop=true,power=true,mode=true,clean=true,sell=true}
-event.OnServerEvent:Connect(function(p,action,index)
+local commands={stop=true,power=true,mode=true,clean=true,repair=true,sell=true}
+event.OnServerEvent:Connect(function(p,action,index,sku)
     local a=profiles[p]
     if not a or not a.room or type(action)~="string" or #action>10 then return end
     -- Не теряем нажатие паузы сразу после другой команды.
@@ -157,7 +171,7 @@ event.OnServerEvent:Connect(function(p,action,index)
         a.active=true
         a.resetToken=nil
         local last=a.pausedFrom
-        a.screen=if type(last)=="number" and a.room.near(p,last) then last else "walk"
+        a.screen=if type(last)=="number" and Farm.ready(a.data,last) and a.room.near(p,last) then last else "walk"
         a.pausedFrom=nil
         freeze(p,a)
     elseif action=="ru" or action=="en" then
@@ -168,13 +182,15 @@ event.OnServerEvent:Connect(function(p,action,index)
         a.screen="walk"
     elseif a.screen=="walk" or not a.room.near(p,a.screen) then
         a.screen="walk"
-    elseif action=="speaker" and a.screen==1 then
-        Farm.buySpeaker(a.data)
     elseif action=="volume" and a.screen==1 and a.data.speaker then
         if index~=10 and index~=-10 then return end
         a.data.volume=math.clamp(a.data.volume+index,0,100)
     elseif action=="buy" and a.screen==1 then
-        Farm.purchase(a.data)
+        if type(index)~="string" or #index>16 then return end
+        Farm.purchase(a.data,index)
+    elseif action=="fit" and a.screen==1 then
+        if (index~=1 and index~=2) or type(sku)~="string" or #sku>16 then return end
+        Farm.fit(a.data,index,sku)
     elseif action=="install" and a.screen==1 then
         Farm.install(a.data)
     elseif commands[action] and (index==1 or index==2) and a.data.pcs[index] then

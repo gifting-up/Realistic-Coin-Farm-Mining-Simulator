@@ -2,6 +2,7 @@ local player=game:GetService("Players").LocalPlayer
 local shared=game:GetService("ReplicatedStorage")
 local event=shared:WaitForChild("FarmEvent")
 local Farm=require(shared:WaitForChild("Farm"))
+local TechShop=require(shared:WaitForChild("TechShop"))
 local radio=require(shared:WaitForChild("Radio")).new()
 local input=game:GetService("UserInputService")
 local gui=Instance.new("ScreenGui")
@@ -66,9 +67,9 @@ local guiService=game:GetService("GuiService")
 local screen="menu"
 local app=0
 local selected=1
-local shopItem,financeTab=1,1
+local financeTab=1
 local update,navigate
-local menuTab,confirm,resetToken="home",false,nil
+local menuTab,resetToken="home",nil
 local lastActionTime=-1
 local colors={coral,mint,sky}
 local function solid(parent,x,y,w,h,c)
@@ -209,7 +210,7 @@ menu.AnchorPoint=Vector2.new(0,0)
 local menuList=scroll(menu,280,300)
 local menuScale=Instance.new("UIScale",menuList)
 local version=text(menuList,18,3,200,20,11,muted)
-version.Text="ALPHA   v0.6"
+version.Text="ALPHA   v0.7"
 local wordmark=text(menuList,18,23,244,27,19,white)
 wordmark.RichText=true
 local subtitle=text(menuList,18,48,244,19,12,muted)
@@ -255,8 +256,8 @@ local function renderMenu()
     description.Visible=menuTab=="help" or menuTab=="reset"
     description.Text=if menuTab=="reset" then tr("Стереть текущую ферму, покупки и монеты? Останутся один ПК, 40 Рб и твои настройки. Отменить сброс нельзя.",
         "Erase this farm, its purchases and coins? You will start with one PC and 40 Rb. Settings stay. This cannot be undone.")
-        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в «Финансах».\n4. Купи второй ПК в TechShop.",
-        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Finance.\n4. Buy a second PC in TechShop.")
+        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в «Финансах».\n4. Закажи стол и ПК в TechShop. Распакуй коробки на стеллаже.",
+        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Finance.\n4. Order a desk and PC in TechShop. Unpack boxes on the shelf.")
 end
 
 local desktop=box(gui,"Frame",0,0,0,0,nil)
@@ -269,12 +270,12 @@ local shortcuts={}
 local captions={}
 local iconColors={mint,sky,coral,mint,sky,coral,sky,mint}
 local function shortcut(i)
-    local button=text(icons,0,0,88,72,12,white,ink)
+    local button=text(icons,0,0,72,55,11,white,ink)
     button.Name="Shortcut"..i
     button.BackgroundTransparency=1
     local c=iconColors[i]
-    local icon=box(button,"Frame",28,6,52,52,c)
-    Instance.new("UIScale",icon).Scale=0.62
+    local icon=box(button,"Frame",23,4,52,52,c)
+    Instance.new("UIScale",icon).Scale=0.49
     local function mark(x,y,w,h,col)
         return solid(icon,x,y,w,h,col or ink)
     end
@@ -323,7 +324,7 @@ local function shortcut(i)
         for j,w in {26,18,31} do mark(9,13+j*7,w,4) end
     end
     shortcuts[i]=button
-    captions[i]=centered(text(button,0,40,88,24,12,white))
+    captions[i]=centered(text(button,0,31,72,20,10,white))
     outline(captions[i])
 end
 for i=1,8 do shortcut(i) end
@@ -331,15 +332,15 @@ for i=1,8 do shortcut(i) end
 -- Строка заголовка остаётся на экране даже на узком телефоне.
 local window=solid(desktop,0,0,0,0,ink)
 window.Name="Program"
-window.Size=UDim2.new(1,0,1,-46)
+window.Size=UDim2.new(1,0,1,-36)
 window.Active=true
 local title=text(window,14,2,172,42,18,white)
-local selector=text(window,0,3,135,40,14,sky,tile)
 local minimize=text(window,0,2,42,42,19,white,tile)
 minimize.Text="—"
 local dismiss=text(window,0,2,44,42,22,white,tile)
 dismiss.Text="×"
-solid(window,0,47,0,1,tile).Size=UDim2.new(1,0,0,1)
+local headerEdge=solid(window,0,43,0,1,tile)
+headerEdge.Size=UDim2.new(1,0,0,1)
 local body=scroll(window,0,0)
 body.Position=UDim2.fromOffset(0,48)
 body.Size=UDim2.new(1,0,1,-48)
@@ -381,29 +382,25 @@ local clean=text(actions,10,157,384,46,15,white,tile)
 local model=section(panes[2][1])
 local parts=rows(panes[2][1],6)
 local workTitle=section(panes[2][2])
-local telemetry=rows(panes[2][2],4)
+local telemetry=rows(panes[2][2],5)
+local assemble=text(panes[2][2],10,177,384,33,14,ink,sky)
 local forecast,billing=table.unpack(panes[3])
 local funds=section(forecast)
+solid(forecast,0,5,4,23,coral)
 local ledger=rows(forecast,6)
 local forecastTitle=section(billing)
 local rates=rows(billing,3)
 local tariff=text(billing,10,125,384,30,14,sky)
 local sell=text(billing,10,157,384,46,16,ink,mint)
-local shopTitle=section(panes[4][1])
-local specs=rows(panes[4][1],6)
-local shopInfo=section(panes[4][2])
-local shopSpeed=row(panes[4][2],42)
-local details=text(panes[4][2],10,69,384,30,14,white)
-local offer=text(panes[4][2],10,103,384,47,15,muted)
-local buy=text(panes[4][2],10,157,384,46,16,ink,mint)
-local emptyShop=box(pages[4],"Frame",0,0,404,210,nil)
-emptyShop.Name="NoOffers"
-local emptyTitle=section(emptyShop)
-local emptyNote=text(emptyShop,10,47,384,64,16,muted)
-local manage=text(emptyShop,10,130,384,48,16,ink,mint)
+local shop=TechShop.new({
+    farm=Farm,event=event,parent=window,text=text,scroll=scroll,box=box,solid=solid,tr=tr,tone=tone,
+    colors={ink,tile,white,muted,sky,mint,coral},language=function() return lang end,
+    go=function(...) navigate(...) end,
+})
 local settingTitle=section(panes[5][1])
 local appOptions=options(panes[5][1],10,49,384)
 local aboutTitle=section(panes[5][2])
+for i,c in colors do solid(panes[5][2],10+(i-1)*35,158,29,5,c) end
 local about=text(panes[5][2],10,45,384,100,15,muted)
 
 local minimized=0
@@ -414,7 +411,7 @@ dismissStart.BackgroundTransparency=1
 local startMenu=box(desktop,"Frame",8,0,202,224,ink)
 startMenu.Name="StartMenu"
 startMenu.AnchorPoint=Vector2.new(0,1)
-startMenu.Position=UDim2.new(0,8,1,-52)
+startMenu.Position=UDim2.new(0,8,1,-41)
 local startList=scroll(startMenu,202,224)
 local header=text(startList,12,4,180,36,14,sky)
 local launches={}
@@ -425,22 +422,150 @@ for i=1,8 do
     solid(b,6,9,3,23,iconColors[i])
     launches[i]=b
 end
-local bar=solid(desktop,0,0,0,46,ink)
+local bar=solid(desktop,0,0,0,36,ink)
 bar.Name="Taskbar"
-bar.Size=UDim2.new(1,0,0,46)
-bar.Position=UDim2.new(0,0,1,-46)
-local start=text(bar,4,2,87,42,14,white,tile)
+bar.Size=UDim2.new(1,0,0,36)
+bar.Position=UDim2.new(0,0,1,-36)
+local start=text(bar,4,1,75,34,13,white,tile)
 start.Modal=true
-local startLabel=text(start,29,1,55,40,13,white)
-for i,c in colors do solid(start,4+i*5,12,4,18,c) end
-local taskButton=text(bar,96,2,115,42,13,white,tile)
+local startLabel=text(start,26,0,46,34,12,white)
+for i,c in colors do solid(start,4+i*4,10,3,14,c) end
+local taskButton=text(bar,86,1,109,34,12,white,tile)
 taskButton.Name="RunningApp"
-local activeLine=solid(taskButton,8,39,0,2,mint)
+local activeLine=solid(taskButton,8,31,0,2,mint)
 activeLine.Size=UDim2.new(1,-16,0,2)
-local osPause=text(bar,0,2,69,42,13,white,tile)
-osPause.Position=UDim2.new(1,-149,0,2)
-local close=text(bar,0,2,72,42,13,white,tile)
-close.Position=UDim2.new(1,-76,0,2)
+local osPause=text(bar,0,1,66,34,12,white,tile)
+osPause.Position=UDim2.new(1,-138,0,1)
+local close=text(bar,0,1,65,34,12,white,tile)
+close.Position=UDim2.new(1,-69,0,1)
+
+-- Снимки по времени сервера. Пауза и повторный ответ не удлиняют графики.
+local function createHistory()
+    local frames,series={},{{},{}}
+    local lastTime
+    local function chart(panel,title,unit:string,limit:number,accent)
+        local holder=box(panel,"Frame",0,0,404,210,nil)
+        local name=text(holder,10,0,240,28,17,white)
+        local current=text(holder,256,0,138,28,18,accent)
+        current.TextXAlignment=Enum.TextXAlignment.Right
+        local plot=box(holder,"Frame",10,40,384,132,tile)
+        for i=1,3 do
+            local rule=solid(plot,8,33*i,368,1,muted)
+            rule.BackgroundTransparency=0.77
+        end
+        local bars={}
+        for i=1,40 do
+            bars[i]=solid(plot,13+(i-1)*9,125,7,0,accent)
+            bars[i].AnchorPoint=Vector2.new(0,1)
+        end
+        local axis=text(holder,10,177,200,26,13,muted)
+        local peak=text(holder,206,177,188,26,13,muted)
+        peak.TextXAlignment=Enum.TextXAlignment.Right
+        return {holder=holder,draw=function(values)
+            local top=0
+            name.Text=title()
+            local newest=values[#values]
+            for i,b in bars do
+                local point=values[i-40+#values]
+                b.Visible=point~=nil
+                if point then
+                    local v=point[unit]
+                    top=math.max(v,top)
+                    b.Size=UDim2.fromOffset(7,math.max(2,math.floor(117*math.min(1,v/limit))))
+                    b.BackgroundColor3=tone(if unit=="°C" and v>=80 then coral else accent)
+                end
+            end
+            current.Text=(if newest then tostring(newest[unit]) else "—").." "..unit
+            axis.Text=string.format(tr("За %d с  ·  0–%d %s","Last %d s  ·  0–%d %s"),#values,limit,unit)
+            peak.Text=tr("Пик  ","Peak  ")..top.." "..unit
+        end}
+    end
+    frames[1]=chart(pages[8],function() return tr("Температура","Temperature") end,"°C",100,mint)
+    frames[2]=chart(pages[8],function() return tr("Потребление","Power draw") end,"W",500,sky)
+    frames[1].holder.Name="ThermalChart"
+    frames[2].holder.Name="PowerChart"
+    local api={tab=1}
+    function api.sample(d)
+        if lastTime and d.seconds<lastTime then series={{},{}} end
+        for i,pc in d.pcs do
+            local s=series[i]
+            if lastTime==d.seconds and #s>0 then table.remove(s) end
+            table.insert(s,{["°C"]=pc.heat,W=Farm.watts(pc,i)})
+            if #s>40 then table.remove(s,1) end
+        end
+        if not d.pcs[2] then series[2]={} end
+        lastTime=d.seconds
+    end
+    function api.draw()
+        for i,f in frames do
+            f.holder.Visible=api.tab>1
+            panes[8][i].Visible=api.tab==1
+            f.holder.Position=panes[8][i].Position
+            if api.tab>1 then f.draw(series[api.tab-1]) end
+        end
+    end
+    return api
+end
+local historyUI=createHistory()
+-- Вкладки видны одновременно. На телефоне занимают отдельную строку.
+local function createTabs()
+    local buttons={}
+    local function labels()
+        if app==3 then return {tr("Сводка","Overview"),tr("Счета","Bills"),tr("История","History")},financeTab end
+        if app==4 then return {tr("Каталог","Catalog"),tr("Доставка","Delivery"),tr("Сборка","Workbench")},shop.tab end
+        if app==8 then
+            local titles={tr("Обзор","Overview"),tr("Графики 01","Charts 01")}
+            if data.pcs[2] then table.insert(titles,tr("Графики 02","Charts 02")) end
+            return titles,historyUI.tab
+        end
+        if (app==1 or app==2) and screen==1 and data.pcs[2] then
+            return {tr("ПК 01","PC 01"),tr("ПК 02","PC 02")},selected
+        end
+        return {},0
+    end
+    for i=1,3 do
+        local b=text(window,0,0,102,36,14,white,tile)
+        b.Name="Tab"..i
+        local line=solid(b,6,33,1,3,mint)
+        line.Size=UDim2.new(1,-12,0,3)
+        buttons[i]={b=b,line=line}
+        b.Activated:Connect(function()
+            if app==3 then financeTab=i
+            elseif app==4 then navigate(4,i); return
+            elseif app==8 then historyUI.tab=i
+            elseif screen==1 and data.pcs[i] and selected~=i then
+                selected=i
+                lastActionTime=-1
+            end
+            body.CanvasPosition=Vector2.zero
+            update()
+        end)
+    end
+    return function(w)
+        local labelsNow,active=labels()
+        local current=#labelsNow
+        local separate=w<535 and current>0
+        local begin=if separate then 6 else math.min(200,w*0.27)
+        local space=if separate then w-12 else w-100-begin
+        local each=math.min(144,space/math.max(1,current))
+        local accent=iconColors[app] or sky
+        for i,pair in buttons do
+            local b=pair.b
+            b.Visible=i<=current
+            if not b.Visible then continue end
+            b.Position=UDim2.fromOffset(begin+(i-1)*each,if separate then 43 else 3)
+            b.Size=UDim2.fromOffset(each-4,36)
+            b.BackgroundTransparency=if i==active then 0 else 1
+            b.Text=labelsNow[i]
+            b.TextColor3=tone(if i==active then accent else muted)
+            pair.line.Visible=i==active
+            pair.line.BackgroundColor3=tone(accent)
+        end
+        title.Size=UDim2.fromOffset(if current>0 and not separate then begin-22 else w-117,40)
+        return if separate then 82 else 44
+    end
+end
+local layoutTabs=createTabs()
 
 local function fitOverlay()
     local onDesktop=type(screen)=="number" and app==0
@@ -472,40 +597,42 @@ local function resize()
     frameCamera(w,h,w-pw/2,ph/2,width,width/1.76)
     local count=if screen==2 then 3 else 8
     -- На коротком экране оставляем место справа под баланс и прокручиваем ярлыки.
-    local columns=math.min(math.ceil(count/math.max(1,math.floor((h-52)/72))),math.max(1,math.floor((w-173)/88)))
+    local columns=math.min(math.ceil(count/math.max(1,math.floor((h-42)/55))),math.max(1,math.floor((w-173)/72)))
     icons.Position=UDim2.fromOffset(6,4)
-    icons.Size=UDim2.fromOffset(88*columns+4,h-52)
-    icons.CanvasSize=UDim2.fromOffset(0,math.ceil(count/columns)*72)
+    icons.Size=UDim2.fromOffset(72*columns+4,h-42)
+    icons.CanvasSize=UDim2.fromOffset(0,math.ceil(count/columns)*55)
     for i,button in shortcuts do
         local n=if screen==2 and i==5 then 2 else i-1
-        button.Position=UDim2.fromOffset(n%columns*88,math.floor(n/columns)*72)
+        button.Position=UDim2.fromOffset(n%columns*72,math.floor(n/columns)*55)
         launches[i].Position=UDim2.fromOffset(8,42+44*n)
     end
     -- У приложений общий полноэкранный фон. Столбцы перестраиваются на телефоне.
     local wide=w>=680 or (h<415 and w>=612)
-    local onePane=app==4 and data and ((shopItem==1 and #data.pcs==2) or (shopItem==2 and data.speaker))
-    local span=if wide and not onePane then 830 else 404
-    local tall=if wide or onePane then 210 else 436
-    local z=math.min((w-18)/span,math.clamp((h-106)/tall,0.85,1.34))
+    local top=layoutTabs(w)
+    local height=h-top-36
+    headerEdge.Position=UDim2.fromOffset(0,top-1)
+    body.Position=UDim2.fromOffset(0,top)
+    body.Size=UDim2.new(1,0,1,-top)
+    shop.resize(w,h,top)
+    local span=if wide then 830 else 404
+    local tall=if wide then 210 else 436
+    local z=math.min((w-18)/span,math.clamp((height-12)/tall,0.84,1.34))
     contentScale.Scale=z
     content.Size=UDim2.fromOffset(span,tall)
-    content.Position=UDim2.fromOffset((w-span*z)/2,math.max(6,(h-94-tall*z)/2))
+    content.Position=UDim2.fromOffset((w-span*z)/2,math.max(6,(height-tall*z)/2))
     for _,pair in panes do
         pair[2].Position=if wide then UDim2.fromOffset(426,0) else UDim2.fromOffset(0,226)
     end
+    historyUI.draw()
     body.CanvasSize=UDim2.fromOffset(0,tall*z+12)
-    dismiss.Position=UDim2.fromOffset(w-49,2)
-    minimize.Position=UDim2.fromOffset(w-95,2)
-    local switchWidth=if w<390 then 82 else 128
-    selector.Size=UDim2.fromOffset(switchWidth,40)
-    selector.Position=UDim2.fromOffset(w-102-switchWidth,3)
-    title.Size=UDim2.fromOffset(math.max(40,w-122-(if selector.Visible then switchWidth else 0)),42)
+    dismiss.Position=UDim2.fromOffset(w-49,1)
+    minimize.Position=UDim2.fromOffset(w-95,1)
     startLabel.Visible=w>=345
-    local startWidth=if startLabel.Visible then 87 else 44
-    start.Size=UDim2.fromOffset(startWidth,42)
-    taskButton.Position=UDim2.fromOffset(startWidth+9,2)
-    taskButton.Size=UDim2.fromOffset(math.min(115,w-startWidth-162),42)
-    local listHeight=math.min(h-58,44+44*count)
+    local startWidth=if startLabel.Visible then 75 else 40
+    start.Size=UDim2.fromOffset(startWidth,34)
+    taskButton.Position=UDim2.fromOffset(startWidth+9,1)
+    taskButton.Size=UDim2.fromOffset(math.min(108,w-startWidth-151),34)
+    local listHeight=math.min(h-46,44+44*count)
     startMenu.Size=UDim2.fromOffset(202,listHeight)
     startList.Size=UDim2.fromScale(1,1)
     startList.CanvasSize=UDim2.fromOffset(0,44+44*count)
@@ -574,55 +701,9 @@ end
 local function formatMoney(amt)
     return string.format("%.2f %s",amt/600,tr("Рб","Rb"))
 end
-local function renderShop()
-    local audio=shopItem==2
-    local owned=if audio then data.speaker else #data.pcs==2
-    local reserved=not audio and data.reserve~=nil
-    selector.Text=if audio then tr("Компьютер","Computer") else tr("Колонка","Speaker")
-    for _,pane in panes[4] do pane.Visible=not owned end
-    emptyShop.Visible=owned
-    if owned then
-        confirm=false
-        emptyTitle.Text=if audio then tr("Колонка установлена","Speaker installed") else tr("Оба места заняты","Both stations installed")
-        emptyNote.Text=if data.held>0 then tr("В резерве до продажи ISK   •   ","Reserved until next sale   •   ")..formatMoney(data.held)
-            elseif audio then tr("Управляй звуком в «Музыке».","Open Music to control playback.") else tr("Второй компьютер готов к работе.","Your second PC is ready.")
-        manage.Text=if audio then tr("Открыть музыку","Open Music") else tr("Управлять ПК 02","Manage PC 02")
-        return
-    end
-    local available=Farm.available(data)
-    local price=(if audio then Farm.speakerPrice else Farm.price)*600
-    local affordable=available>=price
-    if not affordable then confirm=false end
-    local spec=Farm.specs[2]
-    shopTitle.Text=spec.model
-    equipment(specs,spec)
-    shopInfo.Text=if reserved then tr("Оплачено","Paid") else tr("Комплект   •   ","Bundle   •   ")..formatMoney(price)
-    shopSpeed.key.Text=tr("Добыча","Output")
-    shopSpeed.value.Text=string.format(tr("%g – %g ISK/мин","%g – %g ISK/min"),spec.ecoRate,spec.turboRate)
-    details.Text=tr("Стол, кресло, монитор, клавиатура и мышь","Desk, chair, monitor, keyboard and mouse")
-    if audio then
-        shopTitle.Text="Pulse S1"
-        fill(specs,{tr("Тип","Type"),tr("Динамики","Drivers"),tr("Подключение","Connection"),tr("Управление","Controls"),tr("Размещение","Placement"),tr("Питание","Power")},
-            {tr("Активная","Powered"),"2", "USB",tr("Основной ПК","Main PC"),tr("На столе","Desktop"),"5 V"})
-        shopInfo.Text=tr("Колонка   •   ","Speaker   •   ")..formatMoney(price)
-        shopSpeed.key.Text=tr("Программа","Player")
-        shopSpeed.value.Text=tr("Музыка","Music")
-        details.Text="Riverlight   /   Lo-fi"
-    end
-    offer.Text=if reserved then tr("Установка без повторной оплаты.","No extra charge to install.")
-        elseif confirm then tr("Сумма уйдёт в резерв. Списание при следующей продаже ISK.","Funds will be reserved now and deducted when you next sell ISK.")
-        elseif affordable then tr("После резерва доступно ","After reservation  ")..formatMoney(available-price)
-        else tr("Для покупки не хватает ","Still needed  ")..formatMoney(math.ceil((price-available)/6)*6)
-    buy.Text=if reserved then tr("Установить ПК 02 бесплатно","Install PC 02 for free")
-        elseif confirm then tr("Подтвердить резерв ","Confirm reservation  ")..formatMoney(price)
-        elseif affordable and audio then tr("Купить колонку","Buy speaker")
-        elseif affordable then tr("Купить ПК 02","Buy PC 02")
-        else tr("Открыть финансы","Open Finance")
-end
 local function renderFinance()
     local gross,cost,rent=Farm.forecast(data)
     local rate=tr(" Рб/мин"," Rb/min")
-    selector.Text=({tr("Счета  ›","Bills  ›"),tr("История  ›","History  ›"),tr("Сводка  ›","Overview  ›")})[financeTab]
     local net=Farm.settlement(data)
     local sales=data.stock*Farm.coin*5
     local function money(x) return formatMoney(x) end
@@ -670,35 +751,61 @@ local lastScreen=nil
 -- Программы основного компьютера. Плеер остаётся активным при выходе на рабочий стол.
 local function createPlayer()
     local left,right=table.unpack(panes[6])
-    local trackTitle=section(left)
-    local artist=text(left,10,47,384,32,15,muted)
-    local timeline=box(left,"Frame",10,95,384,6,tile)
+    local album=box(left,"Frame",10,0,82,82,ink)
+    local disc=solid(album,2,2,78,78,sky)
+    Instance.new("UICorner",disc).CornerRadius=UDim.new(1,0)
+    for i,diam in {68,55,50,31,9} do
+        local ring=solid(disc,39-diam/2,39-diam/2,diam,diam,({ink,tile,ink,coral,white})[i])
+        Instance.new("UICorner",ring).CornerRadius=UDim.new(1,0)
+    end
+    local trackTitle=text(left,108,0,285,32,22,white)
+    local artist=text(left,108,33,285,25,14,muted)
+    local clockLabel=text(left,108,58,285,20,13,sky)
+    local timeline=box(left,"Frame",10,91,384,6,tile)
     local progress=box(timeline,"Frame",0,0,1,6,mint)
-    local clockLabel=text(left,10,111,384,28,14,muted)
-    local toggle=text(left,10,157,384,46,16,ink,mint)
-    local speaker=section(right)
-    local decrease=text(right,10,49,53,44,21,white,tile)
-    local level=centered(text(right,70,49,264,44,16,white))
-    local increase=text(right,341,49,53,44,21,white,tile)
-    local restart=text(right,10,102,384,44,15,white,tile)
-    local repeatTrack=text(right,10,155,384,44,15,white,tile)
+    local toggle=text(left,10,108,211,45,16,ink,mint)
+    local restart=text(left,227,108,167,45,15,white,tile)
+    local decrease=text(left,10,162,49,42,19,white,tile)
+    local level=centered(text(left,62,162,279,42,16,white))
+    local increase=text(left,345,162,49,42,19,white,tile)
+    local library=text(right,10,0,180,38,17,coral)
+    local repeatTrack=text(right,196,0,198,38,14,white,tile)
+    local choices={}
+    for i,track in radio.tracks do
+        local b=text(right,10,49+(i-1)*53,384,47,15,white,tile)
+        b.Name="Track"..i
+        local number=centered(text(b,6,0,43,47,15,muted))
+        local song=text(b,53,0,230,47,16,white)
+        song.Text=track.name
+        centered(text(b,283,0,99,47,14,muted)).Text=string.format("0:%02d",math.floor(track.duration))
+        choices[i]={b=b,number=number,song=song}
+    end
     decrease.Text="−"
     increase.Text="+"
     local function drawTime()
         progress.Size=UDim2.fromScale(radio.position/radio.duration,1)
-        clockLabel.Text=string.format("0:%02d    /    0:%02d",math.floor(radio.position),radio.duration)
+        clockLabel.Text=string.format("0:%02d    /    0:%02d",math.floor(radio.position),math.floor(radio.duration))
     end
     local function render()
-        trackTitle.Text="Riverlight"
-        artist.Text=if radio.failed then tr("Звук не загрузился. Повтори запуск.","Audio unavailable. Try playing again.") else "LO-FI    /    80 BPM"
-        speaker.Text="Pulse S1"
-        toggle.Text=if not data.speaker then tr("Купить колонку","Buy speaker")
+        local playing=radio.tracks[radio.index]
+        trackTitle.Text=playing.name
+        artist.Text=if radio.failed then tr("Звук недоступен. Повтори запуск.","Audio unavailable. Try again.") else "LO-FI    /    "..playing.bpm.." BPM"
+        library.Text=tr("Медиатека","Library")
+        disc.BackgroundColor3=colors[radio.index]
+        toggle.Text=if not data.speaker then (if data.boxes.speaker then tr("К доставке","View delivery") else tr("Купить колонку","Buy speaker"))
             elseif not radio.source then tr("Подключение…","Connecting…")
             elseif radio.playing then tr("Приостановить","Pause music") else tr("Воспроизвести","Play")
         toggle.Interactable=not data.speaker or radio.source~=nil
-        level.Text=if data.speaker then tr("Громкость   ","Volume   ")..data.volume.."%" else tr("Колонка не куплена","Speaker not installed")
+        level.Text=if data.speaker then tr("Громкость   ","Volume   ")..data.volume.."%" elseif data.boxes.speaker then tr("Колонка на стеллаже","Speaker on shelf") else tr("Колонка не куплена","Speaker not installed")
         restart.Text=tr("С начала","Restart")
-        repeatTrack.Text=if radio.loop then tr("Повтор   •   Вкл.","Loop   •   On") else tr("Повтор   •   Выкл.","Loop   •   Off")
+        repeatTrack.Text=if radio.loop then tr("Повтор трека","Loop track") else tr("По порядку","In order")
+        for i,c in choices do
+            local selectedTrack=i==radio.index
+            c.b.Interactable=data.speaker
+            c.song.TextColor3=tone(if selectedTrack then mint else white)
+            c.number.TextColor3=tone(if selectedTrack then mint else muted)
+            c.number.Text=if selectedTrack and radio.playing then "▶" else string.format("%02d",i)
+        end
         for _,button in {increase,decrease,repeatTrack,restart} do
             button.Interactable=data.speaker
             button.TextColor3=tone(if data.speaker then white else muted)
@@ -707,8 +814,13 @@ local function createPlayer()
         increase.Interactable=data.speaker and data.volume<100
         drawTime()
     end
+    for i,choice in choices do
+        choice.b.Activated:Connect(function()
+            if data.speaker and radio.source then radio:select(i); render() end
+        end)
+    end
     toggle.Activated:Connect(function()
-        if not data.speaker then navigate(4,2); return end
+        if not data.speaker then navigate(4,if data.boxes.speaker then 2 else 1,"speaker"); return end
         if radio.playing then radio:stop() else radio:play() end
         render()
     end)
@@ -718,9 +830,10 @@ local function createPlayer()
     repeatTrack.Activated:Connect(function() radio.loop=not radio.loop; render() end)
     game:GetService("RunService").Heartbeat:Connect(function(dt)
         if not radio.playing or radio.paused then return end
+        local was=radio.index
         radio:advance(dt)
         if app==6 then
-            if radio.playing then drawTime() else render() end
+            if radio.playing and was==radio.index then drawTime() else render() end
         end
     end)
     return render
@@ -748,6 +861,7 @@ local function createBrowser()
         links[i]=text(left,10+(i-1)%2*195,102+math.floor((i-1)/2)*51,189,43,14,white,tile)
     end
     local heading=section(right)
+    solid(right,0,5,4,23,sky)
     local article=text(right,10,42,384,105,16,white)
     local open=text(right,10,156,384,45,15,ink,mint)
     local history={0}
@@ -769,13 +883,13 @@ local function createBrowser()
         heading.Text=titles[id] or tr("Страница не найдена","Page not found")
         open.Visible=id>0
         if id==1 then
-            article.Text=string.format(tr("Сейчас %d Рб/кВт·ч. До смены тарифа %d с. При высоком тарифе выгоднее Эко.","Now %d Rb/kWh. Rate changes in %d s. Eco performs better at peak rates."),Farm.tariff(data),Farm.remaining(data))
+            article.Text=string.format(tr("Сейчас %d Рб/кВт·ч. До смены тарифа %d с. При высоком тарифе сравни режимы.","Now %d Rb/kWh. Rate changes in %d s. Compare modes at peak rates."),Farm.tariff(data),Farm.remaining(data))
             open.Text=tr("Открыть финансы","Open Finance")
         elseif id==2 then
-            article.Text=string.format(tr("Компьютер Vektor Core — %d Рб. Колонка Pulse S1 — %d Рб. Установка в гараже включена.","Vektor Core PC — %d Rb. Pulse S1 speaker — %d Rb. Includes installation."),Farm.price,Farm.speakerPrice)
+            article.Text=string.format(tr("Системный блок Vektor Core — %d Рб. Колонка Pulse S1 — %d Рб. Стол и периферия отдельно. Коробки ждут на стеллаже.","Vektor Core tower — %d Rb. Pulse S1 speaker — %d Rb. Furniture and peripherals sold separately. Unpack boxes on the shelf."),Farm.price,Farm.speakerPrice)
             open.Text=tr("Перейти в TechShop","Visit TechShop")
         elseif id==3 then
-            article.Text=tr("В эфире Riverlight. Для прослушивания нужна колонка Pulse S1.","Now playing Riverlight. Listen with a Pulse S1 speaker.")
+            article.Text=tr("Riverlight, Blue Tram и After Rain. Для прослушивания нужна колонка Pulse S1.","Riverlight, Blue Tram and After Rain. Listen with a Pulse S1 speaker.")
             open.Text=tr("Открыть музыку","Open Music")
         elseif id==4 then
             article.Text=tr("При 80 °C скорость падает вдвое. Выключи питание, очисти фильтр и проверь температуру.","At 80 °C output drops by half. Turn off power, clean the filter and check temperature.")
@@ -798,13 +912,7 @@ local function createBrowser()
         change(#history)
     end
     local function search()
-        local chars={}
-        for offset,code in utf8.codes(address.Text) do
-            if offset>96 then break end
-            if code>=0x410 and code<=0x42F then code+=32 end
-            table.insert(chars,utf8.char(code))
-        end
-        local q=string.lower(table.concat(chars)):gsub("%s+","")
+        local q=TechShop.normalize(address.Text)
         if q=="" then visit(0); return end
         for i,words in {"энергия энергосеть тариф свет power grid energy","магазин товар колонка компьютер techshop market pulse speaker vektor","музыка радио music radio riverlight","помощь сервис ремонт service help"} do
             if string.find(words,q,1,true) then visit(i); return end
@@ -830,7 +938,7 @@ local function createManager()
         local machine={title=section(pane),state=rows(pane,4),
             inspect=text(pane,10,158,188,45,15,white,tile),stop=text(pane,206,158,188,45,15,ink,coral)}
         machine.inspect.Activated:Connect(function()
-            if not data.pcs[i] then navigate(4,1); return end
+            if not data.pcs[i] then navigate(4,1,"pc"); return end
             selected=i
             navigate(1)
         end)
@@ -838,6 +946,8 @@ local function createManager()
         panels[i]=machine
     end
     return function()
+        historyUI.draw()
+        if historyUI.tab~=1 then return end
         for i,m in panels do
             local pc=data.pcs[i]
             m.title.Text=Farm.specs[i].model
@@ -847,9 +957,9 @@ local function createManager()
             m.stop.Text=tr("Остановить","Stop")
             local keys={tr("Процесс","Process"),tr("Добыча","Output"),tr("Питание","Power"),tr("Температура","Temperature")}
             if pc then
-                local label=if pc.trip then tr("Перегрев","Overheated") elseif pc.on then tr("Добыча ISK","Mining ISK") else tr("Остановлен","Stopped")
+                local label=if pc.fault~="" then tr("Нужен ремонт","Service needed") elseif pc.trip then tr("Перегрев","Overheated") elseif pc.on then tr("Добыча ISK","Mining ISK") else tr("Остановлен","Stopped")
                 fill(m.state,keys,{label,string.format("%g ISK/%s",Farm.output(pc,i),tr("мин","min")),Farm.watts(pc,i).." W",pc.heat.." °C"})
-                m.state[1].value.TextColor3=tone(if pc.dirty or pc.trip then coral elseif pc.on then mint else muted)
+                m.state[1].value.TextColor3=tone(if pc.dirty or pc.trip or pc.fault~="" then coral elseif pc.on then mint else muted)
             else
                 fill(m.state,keys,{tr("Не установлен","Not installed"),"—","—","—"})
             end
@@ -892,12 +1002,16 @@ update=function()
     pause.Text=tr("Ⅱ  Пауза","Ⅱ  Pause")
     local alert=nil
     for i,pc in data.pcs do
-        if pc.dirty or pc.trip then alert=i; break end
+        if pc.dirty or pc.trip or pc.fault~="" then alert=i; break end
     end
     hint.TextColor3=if alert or status=="warning" then coral else white
     hint.Text=if status=="warning" then save.Text
         elseif alert then tr("Проверь охлаждение ПК 0","Check cooling on PC 0")..alert
         elseif not data.hints then ""
+        elseif next(data.boxes) then
+            (if not data.gear.desk and not data.boxes.desk and (data.boxes.pc or data.boxes.keyboard or data.boxes.mouse or data.boxes.monitor)
+            then tr("Для коробок ПК 02 нужен стол из TechShop","Order the PC 02 desk in TechShop")
+            else tr("Коробки на стеллаже слева  ·  Коснись или нажми E","Boxes on the left shelf  ·  Tap or press E"))
         elseif data.reserve then tr("ПК 01 → TechShop → Установить","PC 01 → TechShop → Install")
         elseif not data.sold and not data.pcs[1].on then tr("Подойди к монитору","Go to the monitor")
         else ""
@@ -927,10 +1041,11 @@ update=function()
     if app==0 then return end
     title.Text=names[app]
     title.TextColor3=tone(iconColors[app])
-    selector.Visible=app==3 or app==4 or (app<=2 and main and #data.pcs==2)
-    selector.Text=if selected==1 then tr("ПК 01 → ПК 02","PC 01 → PC 02") else tr("ПК 02 → ПК 01","PC 02 → PC 01")
+    layoutTabs(math.max(gui.AbsoluteSize.X,240))
+    body.Visible=app~=4
+    shop.root.Visible=app==4
     if app>=6 then renderExtras(); return end
-    if app==4 then renderShop(); return end
+    if app==4 then shop.show(data); return end
     if app==3 then renderFinance(); return end
     if app==5 then
         settingTitle.Text=tr("Интерфейс","Interface")
@@ -938,7 +1053,7 @@ update=function()
         about.Text=tr("Настройки общие для всех твоих ПК и сохраняются после выхода.","Your settings apply to all your computers and persist between sessions.")
         return
     end
-    local spec=Farm.specs[selected]
+    local spec=Farm.spec(pc,selected)
     local watts=Farm.watts(pc,selected)
     local cooling=pc.trip and pc.heat>=70
     local label=if pc.on then tr("Работает","Running") elseif pc.trip then tr("Перегрев","Overheated") else tr("Выключен","Offline")
@@ -946,36 +1061,44 @@ update=function()
     state.Text=string.format("%s    /    %d °C    /    %d W",label,pc.heat,watts)
     heat.Size=UDim2.fromScale(pc.heat/100,1)
     heat.BackgroundColor3=if pc.heat>=80 then coral else mint
-    diagnostics.TextColor3=tone(if pc.dirty then coral else sky)
+    diagnostics.TextColor3=tone(if pc.dirty or pc.fault~="" then coral else sky)
     diagnostics.Text=string.format("%g ISK/%s   •   ",Farm.output(pc,selected),tr("мин","min"))..
-        (if pc.dirty then tr("Фильтр забит","Clogged filter") else tr("Охлаждение в норме","Cooling normal"))
+        (if pc.fault=="fan" then tr("Вентилятор остановлен","Fan stalled")
+        elseif pc.fault=="paste" then tr("Высохла термопаста","Dry thermal paste")
+        elseif pc.dirty then tr("Фильтр забит","Clogged filter") else tr("Охлаждение в норме","Cooling normal"))
     power.Text=if pc.on then tr("Выключить","Shut down") elseif cooling then tr("Охлаждение…","Cooling…") else tr("Запустить","Start")
     power.BackgroundColor3=if cooling then muted elseif pc.on then coral else mint
     power.Interactable=not cooling
     mode.Text=if pc.turbo then tr("Турбо → Эко","Turbo → Eco") else tr("Эко → Турбо","Eco → Turbo")
-    clean.Text=if pc.dirty then tr("Очистить фильтр","Clean filter") else tr("Фильтр чист","Filter clean")
-    clean.Interactable=pc.dirty and not pc.on
+    clean.Text=if pc.fault=="fan" then tr("Заменить вентилятор","Replace fan")
+        elseif pc.fault=="paste" then tr("Сменить термопасту","Reapply paste")
+        elseif pc.dirty then tr("Очистить фильтр","Clean filter") else tr("Фильтр чист","Filter clean")
+    clean.Interactable=(pc.dirty or pc.fault~="") and not pc.on
     clean.TextColor3=tone(if clean.Interactable then mint else muted)
-    tip.Text=if pc.dirty and pc.on then tr("Перед чисткой выключи питание.","Shut down before cleaning.")
+    tip.Text=if pc.fault~="" then (if pc.on then tr("Останови добычу перед ремонтом.","Stop mining before service.") else tr("Обслужи охлаждение и дождись остывания.","Service the cooling system and let it cool."))
+        elseif pc.dirty and pc.on then tr("Перед чисткой выключи питание.","Shut down before cleaning.")
         elseif pc.dirty then tr("Теперь очисти фильтр.","Clean the filter now.")
         elseif cooling then tr("Дождись температуры ниже 70 °C.","Wait until below 70 °C.")
         elseif not pc.on then tr("Запусти добычу ISK.","Start mining ISK.")
-        elseif Farm.tariff(data)==Farm.peakTariff then tr("Высокий тариф. Эко выгоднее.","Peak tariff. Eco is more profitable.")
+        elseif Farm.tariff(data)==Farm.peakTariff then tr("Высокий тариф. Сравни доходы в «Финансах».","Peak rate. Compare profits in Finance.")
         elseif data.hints then tr("Продажа ISK  •  Финансы","Sell ISK  •  Finance") else ""
     model.Text=spec.model
     equipment(parts,spec)
-    workTitle.Text=tr("Состояние","Live readings")
-    fill(telemetry,{tr("Температура","Temperature"),tr("Потребление","Power draw"),tr("Добыча","Output"),tr("Работа фильтра","Filter runtime")},
-        {pc.heat.." °C",watts.." W",string.format("%g ISK/%s",Farm.output(pc,selected),tr("мин","min")),pc.age..tr(" с"," s")})
+    workTitle.Text=spec.socket.."   /   "..spec.memory.."   /   "..spec.capacity.." W"
+    assemble.Visible=main
+    assemble.Text=tr("Заменить комплектующие","Replace components")
+    fill(telemetry,{tr("Температура","Temperature"),tr("Потребление","Power draw"),tr("Добыча","Output"),tr("Работа фильтра","Filter runtime"),tr("Износ охлаждения","Cooling wear")},
+        {pc.heat.." °C",watts.." W",string.format("%g ISK/%s",Farm.output(pc,selected),tr("мин","min")),pc.age..tr(" с"," s"),math.floor(pc.wear).."%"})
 end
-navigate=function(id,tab)
+navigate=function(id,tab,sku)
     if screen==2 and id>2 and id~=5 then return end
-    if id==4 then shopItem=tab or (if #data.pcs==2 and not data.speaker then 2 else 1) end
+    if id==4 then shop.open(tab,sku) end
+    if id==8 then historyUI.tab=1 end
     if id==3 then financeTab=1 end
     app=id
     minimized=0
     startOpen=false
-    confirm=false
+    shop.cancel()
     lastActionTime=-1
     body.CanvasPosition=Vector2.zero
     update()
@@ -1000,8 +1123,8 @@ confirmReset.Activated:Connect(function()
     confirmReset.Visible=false
     event:FireServer("newGame",token)
 end)
-manage.Activated:Connect(function()
-    if shopItem==2 then navigate(6) elseif screen==1 and data.pcs[2] then selected=2; navigate(1) end
+assemble.Activated:Connect(function()
+    navigate(4,if next(data.parts) then 3 else 1,if not next(data.parts) then "gpu1" else nil)
 end)
 play.Activated:Connect(function()
     event:FireServer(if screen=="pause" then "resume" else "begin")
@@ -1010,7 +1133,7 @@ close.Activated:Connect(function() event:FireServer("close") end)
 local function toggleStart()
     startOpen=not startOpen
     startList.CanvasPosition=Vector2.zero
-    confirm=false
+    shop.cancel()
     update()
 end
 start.Activated:Connect(toggleStart)
@@ -1022,8 +1145,9 @@ end)
 local function toggleWindow()
     app,minimized=minimized,app
     startOpen=false
-    confirm=false
+    shop.cancel()
     update()
+    resize()
 end
 minimize.Activated:Connect(toggleWindow)
 taskButton.Activated:Connect(toggleWindow)
@@ -1043,42 +1167,15 @@ for i,button in shortcuts do
     button.Activated:Connect(function() navigate(i) end)
     launches[i].Activated:Connect(function() navigate(i) end)
 end
-selector.Activated:Connect(function()
-    if app==4 then
-        navigate(4,3-shopItem)
-    elseif app==3 then
-        financeTab=financeTab%3+1
-        body.CanvasPosition=Vector2.zero
-        update()
-    elseif screen==1 and #data.pcs==2 then
-        selected=3-selected
-        navigate(app)
-    end
-end)
 for button,command in {[power]="power",[mode]="mode",[clean]="clean",[sell]="sell"} do
     button.Activated:Connect(function()
         local now=os.clock()
         if now-lastActionTime<0.18 then return end
         lastActionTime=now
-        event:FireServer(command,if command=="sell" then 1 else selected)
+        local action=if command=="clean" and data.pcs[selected].fault~="" then "repair" else command
+        event:FireServer(action,if command=="sell" then 1 else selected)
     end)
 end
-buy.Activated:Connect(function()
-    if screen~=1 or app~=4 then return end
-    local audio=shopItem==2
-    if (audio and data.speaker) or (not audio and data.pcs[2]) then return end
-    if not audio and data.reserve then
-        event:FireServer("install")
-    elseif Farm.available(data)<(if audio then Farm.speakerPrice else Farm.price)*600 then
-        navigate(3)
-    elseif confirm then
-        confirm=false
-        event:FireServer(if audio then "speaker" else "buy")
-    else
-        confirm=true
-    end
-    update()
-end)
 event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter)
     if screen~=nextScreen then
         lastActionTime=-1
@@ -1089,11 +1186,14 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
             body.CanvasPosition=Vector2.zero
             icons.CanvasPosition=Vector2.zero
         end
-        menuTab,confirm,startOpen="home",false,false
+        menuTab,startOpen="home",false
+        shop.cancel()
         menuList.CanvasPosition=Vector2.zero
     end
     local changed=not data or (#data.pcs~=#snapshot.pcs or data.speaker~=snapshot.speaker)
     data,status,screen,spawnPosition=snapshot,storage,nextScreen,spawn
+    historyUI.sample(data)
+    if not data.pcs[2] and historyUI.tab==3 then historyUI.tab=1 end
     radio:sync(if data.speaker then emitter else nil,data.volume,screen=="pause" or screen=="menu")
     resetToken=token
     if token then menuTab="reset" elseif menuTab=="reset" then menuTab="home" end

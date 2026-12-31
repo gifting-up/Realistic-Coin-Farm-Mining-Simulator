@@ -1,6 +1,6 @@
 --!strict
 local Farm = {}
-Farm.price = 220
+Farm.price = 140
 Farm.coin = 10
 Farm.speakerPrice = 25
 Farm.rentPerMinute = 0.5
@@ -9,44 +9,210 @@ Farm.peakTariff = 70
 Farm.cycle = 300
 Farm.lowSeconds = 240
 
--- Конфигурацию определяет место. Профили до версии 0.5 дополняются при загрузке.
+-- Заводская комплектация. Мощность видеокарты указана для системы в сборе.
 Farm.specs = table.freeze({
     table.freeze({
         model="Vektor Mini", cpu="Orbis 2C", gpu="Flux S2 · 2 GB",
-        ram="4 GB", disk="128 GB SSD", psu="300 W",
+        ram="4 GB", disk="128 GB SSD", psu="300 W", socket="A1", memory="DDR3", capacity=300,
         eco=100, turbo=200, ecoRate=1, turboRate=1.5,
     }),
     table.freeze({
         model="Vektor Core", cpu="Orbis 4C", gpu="Flux P4 · 4 GB",
-        ram="8 GB", disk="256 GB SSD", psu="450 W",
+        ram="8 GB", disk="256 GB SSD", psu="450 W", socket="A2", memory="DDR4", capacity=450,
         eco=150, turbo=350, ecoRate=1.5, turboRate=2.5,
     }),
 })
-local function machine()
-    return {on=false, turbo=false, heat=25, age=0, dirty=false, trip=false}
+
+type Item = {id:string, kind:string, name:string, price:number, ru:string, en:string,
+    capacity:number?, socket:string?, memory:string?, eco:number?, turbo:number?, ecoRate:number?, turboRate:number?}
+local catalog: {Item} = {
+    {id="pc", kind="gear", name="Vektor Core", price=Farm.price,
+        ru="Системный блок ПК 02. Orbis 4C, Flux P4, 8 ГБ DDR4, SSD 256 ГБ, 450 Вт. До 2,5 ISK/мин. Нужен стол. Управление с ПК 01.",
+        en="PC 02 tower. Orbis 4C, Flux P4, 8 GB DDR4, 256 GB SSD, 450 W. Up to 2.5 ISK/min. Needs a desk. Control it from PC 01."},
+    {id="desk", kind="gear", name="Forma D2", price=30,
+        ru="Стол ПК 02 на стальной раме. Распакуй его первым, чтобы поставить системный блок, монитор, клавиатуру и мышь.",
+        en="Steel frame desk for PC 02. Unpack it first to place the tower, monitor, keyboard and mouse."},
+    {id="chair", kind="gear", name="Forma C2", price=14,
+        ru="Кресло ПК 02 с подголовником и поддержкой поясницы. Ставится у второго места. Нужно для работы за вторым монитором.",
+        en="PC 02 chair with headrest and lumbar support. Fits at the second station. Required to work at its monitor."},
+    {id="monitor", kind="gear", name="Vista 24", price=22,
+        ru="Монитор 24″ с тонкой рамкой для ПК 02. Нужен стол. Локальный доступ к FarmOS откроется после сборки всего места.",
+        en="24-inch slim bezel monitor for PC 02. Needs a desk. Local FarmOS access opens once the station is complete."},
+    {id="keyboard", kind="gear", name="Keyline 2", price=9,
+        ru="Проводная клавиатура ПК 02 с цифровым блоком. Устанавливается перед монитором на втором столе. Нужна для локального управления.",
+        en="Wired PC 02 keyboard with number pad. Sits in front of the monitor on the second desk. Required for local control."},
+    {id="mouse", kind="gear", name="Vector M2", price=5,
+        ru="Проводная мышь ПК 02 с колесом и боковыми клавишами. Ставится справа на втором столе. Нужна для локального управления.",
+        en="Wired PC 02 mouse with scroll wheel and side keys. Sits on the right of the second desk. Required for local control."},
+    {id="speaker", kind="gear", name="Pulse S1", price=Farm.speakerPrice,
+        ru="Активная USB-колонка с двумя динамиками. Ставится на основной стол. После распаковки открой «Музыку» на ПК 01.",
+        en="Powered USB speaker with two drivers. Fits on the main desk. Open Music on PC 01 after unpacking."},
+    {id="gpu1", kind="gpu", name="Flux M6 · 6 GB", price=82, eco=180, turbo=250, ecoRate=2, turboRate=2.75,
+        ru="Видеокарта 6 ГБ. На штатной системе 2 / 2,75 ISK/мин при 180 / 250 Вт. Нужен БП от 300 Вт. Учитывай остальные улучшения.",
+        en="6 GB graphics card. On a stock system 2 / 2.75 ISK/min at 180 / 250 W. Needs at least 300 W PSU. Allow for other upgrades."},
+    {id="gpu2", kind="gpu", name="Flux X8 · 8 GB", price=145, eco=270, turbo=440, ecoRate=3, turboRate=4.5,
+        ru="Видеокарта 8 ГБ. На штатной системе 3 / 4,5 ISK/мин при 270 / 440 Вт. Нужен БП от 528 Вт. Сначала установи Volt 650.",
+        en="8 GB graphics card. On a stock system 3 / 4.5 ISK/min at 270 / 440 W. Needs at least 528 W PSU. Fit Volt 650 first."},
+    {id="cpu1", kind="cpu", name="Orbis 4S", price=32, socket="A1", eco=10, turbo=20, ecoRate=0.25, turboRate=0.25,
+        ru="Процессор 4 ядра для сокета A1, ПК 01. Даёт ещё 0,25 ISK/мин. Потребление выше на 10 Вт в Эко и 20 Вт в Турбо.",
+        en="4-core CPU for socket A1, PC 01. Adds 0.25 ISK/min. Draws an extra 10 W in Eco and 20 W in Turbo."},
+    {id="cpu2", kind="cpu", name="Orbis 6S", price=48, socket="A2", eco=20, turbo=20, ecoRate=0.25, turboRate=0.5,
+        ru="Процессор 6 ядер для сокета A2, ПК 02. В Эко добавляет 0,25 ISK/мин и 20 Вт, в Турбо 0,5 ISK/мин и 20 Вт.",
+        en="6-core CPU for socket A2, PC 02. Adds 0.25 ISK/min and 20 W in Eco, 0.5 ISK/min and 20 W in Turbo."},
+    {id="ram1", kind="ram", name="Lumen 8 GB", price=18, memory="DDR3", eco=10, turbo=10, ecoRate=0.125, turboRate=0.125,
+        ru="Память 8 ГБ DDR3 для ПК 01. Заменяет 4 ГБ. Обработка заданий быстрее на 0,125 ISK/мин при дополнительных 10 Вт.",
+        en="8 GB DDR3 memory for PC 01. Replaces 4 GB. Adds 0.125 ISK/min of processing and 10 W to power draw."},
+    {id="ram2", kind="ram", name="Lumen 16 GB", price=28, memory="DDR4", eco=10, turbo=10, ecoRate=0.25, turboRate=0.25,
+        ru="Память 16 ГБ DDR4 для ПК 02. Заменяет 8 ГБ. Обработка заданий быстрее на 0,25 ISK/мин при дополнительных 10 Вт.",
+        en="16 GB DDR4 memory for PC 02. Replaces 8 GB. Adds 0.25 ISK/min of processing and 10 W to power draw."},
+    {id="psu1", kind="psu", name="Volt 500", price=34, capacity=500,
+        ru="Блок питания 500 Вт для обоих ПК. Допускает нагрузку до 416 Вт в Турбо с запасом 20%. Подходит для Flux M6.",
+        en="500 W power supply for either PC. Supports up to 416 W in Turbo with 20% reserve. Suitable for Flux M6."},
+    {id="psu2", kind="psu", name="Volt 650", price=55, capacity=650,
+        ru="Блок питания 650 Вт для обоих ПК. Допускает нагрузку до 541 Вт в Турбо с запасом 20%. Подходит для Flux X8.",
+        en="650 W power supply for either PC. Supports up to 541 W in Turbo with 20% reserve. Suitable for Flux X8."},
+}
+local byId: {[string]:Item}={}
+local slots: {[string]:boolean}={gpu=true, cpu=true, ram=true, psu=true}
+local onDesk: {[string]:boolean}={pc=true, monitor=true, keyboard=true, mouse=true}
+Farm.onDesk=table.freeze(onDesk)
+local gear={"desk","chair","monitor","keyboard","mouse"}
+Farm.stationPrice=0
+for _,item in catalog do
+    byId[item.id]=item
+    table.freeze(item)
+    if item.kind=="gear" and item.id~="speaker" then Farm.stationPrice+=item.price end
 end
+Farm.catalog=table.freeze(catalog)
+Farm.byId=table.freeze(byId)
+
+type Owned = {[string]:boolean}
+type Installed = {[string]:string}
+type Sale = {time:number, gross:number, power:number, rent:number, orders:number, net:number, balance:number}
+local function machine()
+    return {on=false, turbo=false, heat=25, age=0, dirty=false, trip=false,
+        parts={} :: Installed, fault="", wear=0, services=0}
+end
+type Machine = typeof(machine())
 
 function Farm.new()
-    return {speaker=false,volume=50,rent=0,history={} :: {{[string]: number}},
+    return {speaker=false,volume=80,rent=0,history={} :: {Sale},
+        boxes={} :: Owned, gear={} :: Owned, parts={} :: Owned,
         cash=24000, stock=0, seconds=0, sold=false, repaired=false,
-        lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: typeof(machine())?}
+        lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: Machine?}
 end
 export type State = typeof(Farm.new())
 
--- Старый второй ПК принадлежит игроку. Храним его целиком до бесплатной установки.
-local function validMachine(pc: any): boolean
+-- Производительность вычисляется из установленных деталей на сервере и в прогнозах.
+-- У видеокарты своя базовая кривая, у CPU и памяти прибавки к ней.
+local function calculate(index:number, parts:Installed)
+    local base=Farm.specs[index]
+    local gpu,cpu,ram,psu=byId[parts.gpu],byId[parts.cpu],byId[parts.ram],byId[parts.psu]
+    local capacity=(psu and psu.capacity) or base.capacity
+    return {
+        model=base.model, disk=base.disk, socket=base.socket, memory=base.memory, capacity=capacity,
+        cpu=if cpu then cpu.name else base.cpu, ram=if ram then ram.name else base.ram,
+        gpu=if gpu then gpu.name else base.gpu,
+        psu=if psu then psu.name.." · "..capacity.." W" else base.psu,
+        eco=((gpu and gpu.eco) or base.eco)+((cpu and cpu.eco) or 0)+((ram and ram.eco) or 0),
+        turbo=((gpu and gpu.turbo) or base.turbo)+((cpu and cpu.turbo) or 0)+((ram and ram.turbo) or 0),
+        ecoRate=((gpu and gpu.ecoRate) or base.ecoRate)+((cpu and cpu.ecoRate) or 0)+((ram and ram.ecoRate) or 0),
+        turboRate=((gpu and gpu.turboRate) or base.turboRate)+((cpu and cpu.turboRate) or 0)+((ram and ram.turboRate) or 0),
+    }
+end
+
+function Farm.spec(pc:Machine?,index:number)
+    if not pc or not next(pc.parts) then return Farm.specs[index] end
+    return calculate(index,pc.parts)
+end
+
+local function checkParts(index:number,parts:Installed):(boolean,string)
+    local spec=calculate(index,parts)
+    if parts.cpu and byId[parts.cpu].socket~=spec.socket then return false,"socket" end
+    if parts.ram and byId[parts.ram].memory~=spec.memory then return false,"memory" end
+    if spec.capacity*5<spec.turbo*6 then return false,"power" end
+    return true,"ok"
+end
+
+-- SKU детали устанавливает её. Имя слота возвращает штатную деталь.
+local function slotFor(sku:string):string?
+    if slots[sku] then return sku end
+    local item=byId[sku]
+    return if item and item.kind~="gear" then item.kind else nil
+end
+
+function Farm.compatible(pc:Machine?,index:number,sku:string):(boolean,string)
+    if not Farm.specs[index] then return false,"missing" end
+    local slot=slotFor(sku)
+    if not slot then return false,"stock" end
+    local parts:Installed=if pc then table.clone(pc.parts) else {}
+    parts[slot]=if slot==sku then nil else sku
+    return checkParts(index,parts)
+end
+
+function Farm.canFit(s:State,index:number,sku:string):(boolean,string)
+    local pc=s.pcs[index]
+    if not pc then return false,"missing" end
+    local slot=slotFor(sku)
+    if not slot or (slot~=sku and not s.parts[sku]) then return false,"stock" end
+    if (pc.parts[slot] or slot)==sku then return false,"same" end
+    if pc.on then return false,"on" end
+    for _,other in s.pcs do
+        if other.parts[slot]==sku then return false,"used" end
+    end
+    return Farm.compatible(pc,index,sku)
+end
+
+function Farm.fit(s:State,index:number,sku:string):boolean
+    if not Farm.canFit(s,index,sku) then return false end
+    local slot=slotFor(sku) :: string
+    s.pcs[index].parts[slot]=if slot==sku then nil else sku
+    return true
+end
+
+function Farm.ready(s:State,index:number):boolean
+    if not s.pcs[index] then return false end
+    if index==2 then
+        for _,id in gear do
+            if not s.gear[id] then return false end
+        end
+    end
+    return true
+end
+
+function Farm.status(s:State,sku:string):string
+    if not byId[sku] then return "unknown" end
+    if s.boxes[sku] then return "boxed" end
+    if s.reserve and byId[sku].kind=="gear" and sku~="speaker" then return "reserved" end
+    if s.gear[sku] or s.parts[sku] or (sku=="pc" and s.pcs[2]) or (sku=="speaker" and s.speaker) then return "owned" end
+    return "available"
+end
+
+-- Старые профили могли не иметь отдельных полей периферии и технического обслуживания.
+local function validMachine(pc:any,index:number,owned:Owned,used:Owned):boolean
     if type(pc)~="table" then return false end
-    for key,default in machine() do
-        if type(pc[key])~=type(default) then return false end
+    for key,default in machine() :: {[string]:any} do
+        local optional=key=="parts" or key=="wear" or key=="fault" or key=="services"
+        if not (optional and pc[key]==nil) and type(pc[key])~=type(default) then return false end
+    end
+    if pc.fault and pc.fault~="" and pc.fault~="fan" and pc.fault~="paste" then return false end
+    if (pc.wear or 0)<0 or (pc.wear or 0)>100 or (pc.services or 0)<0 then return false end
+    if pc.parts then
+        for slot,sku in pc.parts do
+            if not slots[slot] or not owned[sku] or byId[sku].kind~=slot or used[sku] then return false end
+            used[sku]=true
+        end
+        if not checkParts(index,pc.parts) then return false end
     end
     return pc.heat>=25 and pc.heat<=90 and pc.age>=0
 end
 
-function Farm.valid(value: any): boolean
+function Farm.valid(value:any):boolean
     if type(value)~="table" then return false end
-    for key,default in Farm.new() do
+    for key,default in Farm.new() :: {[string]:any} do
         local optional=key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
             or key=="rent" or key=="history" or key=="speaker" or key=="volume"
+            or key=="boxes" or key=="parts" or key=="gear"
         if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
     end
     if (value.due or 0)<0 or (value.held or 0)<0 then return false end
@@ -62,35 +228,71 @@ function Farm.valid(value: any): boolean
     end
     if value.layout~=nil and value.layout~=3 then return false end
     if #value.pcs<1 or #value.pcs>2 or value.stock<0 or value.seconds<0 then return false end
-    for i=1,#value.pcs do
-        if not validMachine(value.pcs[i]) then return false end
+    local installed=value.gear or {}
+    local owned=value.parts or {}
+    for id,flag in installed do
+        if flag~=true or not table.find(gear,id) or value.reserve then return false end
+        if onDesk[id] and not installed.desk then return false end
     end
-    return value.reserve==nil or (#value.pcs==1 and validMachine(value.reserve))
+    for id,flag in owned do
+        if flag~=true or not byId[id] or byId[id].kind=="gear" then return false end
+    end
+    for id,flag in (value.boxes or {}) do
+        if flag~=true or not byId[id] or installed[id] or owned[id] then return false end
+        if id=="speaker" and value.speaker or id=="pc" and value.pcs[2] then return false end
+        if value.reserve and byId[id].kind=="gear" and id~="speaker" then return false end
+    end
+    local used={}
+    for i=1,#value.pcs do
+        if not validMachine(value.pcs[i],i,owned,used) then return false end
+    end
+    return value.reserve==nil or (#value.pcs==1 and validMachine(value.reserve,2,owned,used))
 end
 
-function Farm.load(value: any): State?
+local function grantGear(s:State)
+    for _,id in gear do s.gear[id]=true end
+end
+
+local function migrateMachine(pc:Machine)
+    pc.parts=pc.parts or {}
+    pc.fault=pc.fault or ""
+    pc.wear=pc.wear or 0
+    pc.services=pc.services or 0
+end
+
+function Farm.load(value:any):State?
     if not Farm.valid(value) then return nil end
-    -- До версии 0.5 энергия уже была оплачена. Повторно её не списываем.
     if value.light==nil then value.light=false end
     if value.hints==nil then value.hints=true end
     value.rent=value.rent or 0
     value.history=value.history or {}
     value.speaker=value.speaker or false
-    value.volume=value.volume or 50
+    value.volume=value.volume or 80
     value.due=value.due or 0
     value.held=value.held or 0
+    value.boxes=value.boxes or {}
+    value.parts=value.parts or {}
+    local wasBundle=value.gear==nil
+    value.gear=value.gear or {}
+    for _,pc in value.pcs do migrateMachine(pc) end
     if value.layout==nil then
-        if #value.pcs==2 then value.reserve=table.remove(value.pcs,2) end
+        if #value.pcs==2 then
+            value.reserve=table.remove(value.pcs,2)
+            value.gear={}
+        end
         value.layout=3
     end
+    if value.reserve then migrateMachine(value.reserve) end
+    if wasBundle and #value.pcs==2 then grantGear(value) end
     return value
 end
 
-function Farm.install(s: State): boolean
+function Farm.install(s:State):boolean
     local reserved=s.reserve
     if not reserved or #s.pcs~=1 then return false end
     s.reserve=nil
     table.insert(s.pcs,reserved)
+    grantGear(s)
     return true
 end
 
@@ -103,15 +305,15 @@ function Farm.remaining(s: State): number
     return (if offset<Farm.lowSeconds then Farm.lowSeconds else Farm.cycle)-offset
 end
 
-function Farm.watts(pc: typeof(machine()), index: number): number
+function Farm.watts(pc: Machine, index: number): number
     if not pc.on then return 0 end
-    local spec=Farm.specs[index]
+    local spec=Farm.spec(pc,index)
     return if pc.turbo then spec.turbo else spec.eco
 end
 
-function Farm.output(pc: typeof(machine()), index: number): number
+function Farm.output(pc: Machine, index: number): number
     if not pc.on then return 0 end
-    local spec=Farm.specs[index]
+    local spec=Farm.spec(pc,index)
     return (if pc.turbo then spec.turboRate else spec.ecoRate) * (if pc.heat >= 80 then 0.5 else 1)
 end
 
@@ -136,7 +338,17 @@ function Farm.tick(s: State)
             s.stock += Farm.output(pc,i)*2
             s.due += Farm.watts(pc,i)*tariff/100
             pc.age += 1
-            local target = if pc.dirty then 98 elseif pc.turbo then 74 else 53
+            -- Износ системы охлаждения растёт быстрее в Турбо и при перегреве.
+            -- Поломка вентилятора перегревает ПК в обоих режимах, паста в Эко снижает скорость.
+            local load=if pc.turbo then 2 else 1
+            if pc.heat>=80 then load+=4 end
+            pc.wear=math.min(100,pc.wear+load/32)
+            if pc.wear>=100 and pc.fault=="" then
+                pc.fault=if pc.services%2==0 then "fan" else "paste"
+            end
+            local target=if pc.dirty or pc.fault=="fan" then 98
+                elseif pc.fault=="paste" then (if pc.turbo then 96 else 84)
+                elseif pc.turbo then 74 else 53
             pc.heat += math.clamp(target-pc.heat,-2,1)
             if pc.age >= (if s.repaired then 420 else 90) then pc.dirty=true end
             if pc.heat >= 90 then pc.on=false; pc.trip=true end
@@ -158,17 +370,30 @@ function Farm.settlement(s: State): number
     return s.stock*Farm.coin*5-s.due-s.held-s.rent
 end
 
-function Farm.buySpeaker(s: State): boolean
-    if s.speaker or Farm.available(s)<Farm.speakerPrice*600 then return false end
-    s.held+=Farm.speakerPrice*600
-    s.speaker=true
+-- Заказ резервирует деньги сразу. Сервер открывает коробку после взаимодействия со стеллажом.
+function Farm.purchase(s:State,sku:string):boolean
+    if Farm.status(s,sku)~="available" then return false end
+    local cost=byId[sku].price*600
+    if Farm.available(s)<cost then return false end
+    s.held+=cost
+    s.boxes[sku]=true
     return true
 end
 
-function Farm.purchase(s: State): boolean
-    if s.reserve or #s.pcs~=1 or Farm.available(s)<Farm.price*600 then return false end
-    s.held+=Farm.price*600
-    table.insert(s.pcs,machine())
+function Farm.unpack(s:State,sku:string):boolean
+    if not s.boxes[sku] or not byId[sku] then return false end
+    if onDesk[sku] and not s.gear.desk then return false end
+    if sku=="pc" then
+        if s.pcs[2] or s.reserve then return false end
+        table.insert(s.pcs,machine())
+    elseif sku=="speaker" then
+        s.speaker=true
+    elseif byId[sku].kind=="gear" then
+        s.gear[sku]=true
+    else
+        s.parts[sku]=true
+    end
+    s.boxes[sku]=nil
     return true
 end
 
@@ -193,6 +418,10 @@ function Farm.command(s: State, action: string, index: number)
             pc.on=false
         elseif action=="mode" then
             pc.turbo=not pc.turbo
+        elseif action=="repair" and not pc.on and pc.fault~="" then
+            pc.fault=""
+            pc.wear=0
+            pc.services+=1
         elseif action=="clean" and not pc.on and pc.dirty then
             pc.dirty=false
             pc.age=0
