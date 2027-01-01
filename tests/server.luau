@@ -4,7 +4,8 @@ local function signal()
 end
 local Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function() return {} end}
 local heartbeat=signal()
-local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter,left,visit,receipt)
+local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter,left,visit,receipt,wet,gameTime,sent)
+    assert(type(sent)=="number" and gameTime>=data.seconds and gameTime<data.seconds+1)
     p.receipt=receipt
     p.resetToken=token
     p.emitter=emitter
@@ -47,7 +48,7 @@ local room={new=function(slot,interact,unpackItem,farm)
         step=function() end,audible=function() end,
         toggle=function(p) p.toggled=true end,
         rest=function(p,state) p.sleeping=state end,
-    },ride=function(p,t) p.tripTime=t; p.seated=true end,unseat=function(p) p.seated=false end,
+    },ride=function(p,t) p.tripTime=t; p.seated=true end,unseat=function(p) p.seated=false; p.root.Anchored=false end,
         within=function(p,i) return i==p.station and not p.far end,arrive=function(p,i) p.station=i end,spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
         home=function(p) p.far=false; p.outside=false; p.recovered=true end,
         outside=function(p) return p.outside end,
@@ -58,6 +59,7 @@ local script={Parent={Room=room,StoreService=StoreService}}
 local require=function(x) return x end
 local task={spawn=function(fn,...) fn(...) end,wait=function() error("unexpected wait") end}
 local clock=100
+local workspace={GetServerTimeNow=function() return clock end}
 local os={clock=function() return clock end,time=function() return clock end}
 -- SERVER_SOURCE
 
@@ -544,3 +546,44 @@ cmd(buyer,"newGame",buyer.resetToken)
 assert(not next(buyer.data.city.inventory) and buyer.data.city.sequence==4 and buyer.data.held==0)
 game.close()
 assert(db["51"].owner=="" and db["53"].owner=="")
+
+-- Полный круг настоящего обработчика Server с подменённой комнатой.
+-- На каждой остановке пробуем чужую платформу, езду, паузу в пути и высадку.
+local guest=joinTest(71)
+cmd(guest,"begin")
+heartbeat.fire(1)
+local period=Route.dwell+Route.travel
+for i,name in Route.stations do
+    local nextId=i%#Route.stations+1
+    guest.station=nextId
+    stations[1](guest,"board")
+    assert(guest.screen=="walk")
+    guest.station=i
+    stations[1](guest,"board")
+    assert(guest.screen=="ride" and guest.seated and guest.root.Anchored,name)
+    heartbeat.fire(34)
+    cmd(guest,"exit")
+    assert(guest.screen=="ride")
+    local freeze=guest.tripTime
+    cmd(guest,"pause")
+    heartbeat.fire(4)
+    assert(guest.screen=="pause" and guest.tripTime==freeze and guest.transit==freeze)
+    cmd(guest,"resume")
+    assert(guest.screen=="ride" and guest.tripTime==freeze)
+    heartbeat.fire(period-34)
+    cmd(guest,"exit")
+    assert(guest.screen=="walk" and guest.station==nextId and not guest.seated and not guest.root.Anchored)
+    assert(guest.data.seconds==i*period+1)
+end
+stations[1](guest,"board")
+heartbeat.fire(39)
+cmd(guest,"pause")
+local savedSeconds=guest.data.seconds
+Players.PlayerRemoving.fire(guest)
+assert(not guest.seated and not guest.root.Anchored)
+local first=joinTest(73)
+local returned=joinTest(71)
+assert(returned.RespawnLocation.Position==2 and returned.transit==savedSeconds)
+cmd(returned,"begin")
+assert(returned.screen=="walk" and not returned.root.Anchored and not returned.seated)
+game.close()

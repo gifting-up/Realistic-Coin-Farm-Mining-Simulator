@@ -156,7 +156,7 @@ local function run(slot)
     root.Position=offset+v(Route.spacing,-4,-56)
     assert(not room.rescue(player))
     -- Защита при тесном проходе рядом с движущимся корпусом и под путями.
-    root.Position=offset+v(32,-4,-56)
+    root.Position=offset+v(Route.track.west,-4,-56)
     local original=root.CFrame
     for time=30,54 do room.transportStep(player,time,"walk",false) end
     assert(root.CFrame==original,"Пловца под путями нельзя перемещать")
@@ -169,7 +169,7 @@ local function run(slot)
             root.Position=pos+v(0,1.9,0)
             room.transportStep(player,t,"walk",true)
             local safe=cab:ToObjectSpace(root.CFrame).Position
-            assert(safe.X< -5.2 and safe.X> -5.8 and math.abs(safe.Z)<0.001)
+            assert(safe.X< -cfg.width/2-1.8 and safe.X> -Route.track.refuge+1 and math.abs(safe.Z)<0.001)
             passes[if pos.X-offset.X<60 then 1 else 2]=true
         end
     end
@@ -189,13 +189,15 @@ local function run(slot)
         for t=0,89 do
             local target=Route.poseAt(t,i)+offset
             for _,side in {-1,1} do
-                root.Position=(target*CFrame.new(side*boat.width/2,0,0)).Position
-                room.transportStep(player,t,"walk",true)
-                local safe=target:ToObjectSpace(root.CFrame).Position
-                assert(safe.X*side>=boat.width/2+1.9)
-                local p=root.CFrame.Position-offset
-                assert(CityLayout.inRiver(p.X,p.Y,p.Z) and not CityLayout.outside(p.X,p.Y,p.Z))
-                assert(root.AssemblyLinearVelocity==Vector3.zero)
+                for _,where in {{boat.width/2,0},{0.15,-boat.length/2-boat.bow},{0.15,boat.length/2+boat.stern}} do
+                    root.Position=(target*CFrame.new(side*where[1],0,where[2])).Position
+                    room.transportStep(player,t,"walk",true)
+                    local safe=target:ToObjectSpace(root.CFrame).Position
+                    assert(safe.X*side>=boat.width/2+1.9)
+                    local p=root.CFrame.Position-offset
+                    assert(CityLayout.inRiver(p.X,p.Y,p.Z) and not CityLayout.outside(p.X,p.Y,p.Z))
+                    assert(root.AssemblyLinearVelocity==Vector3.zero)
+                end
             end
         end
     end

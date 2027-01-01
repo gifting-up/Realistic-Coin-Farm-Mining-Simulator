@@ -1411,7 +1411,7 @@ local function createPanorama()
     local tick,seconds,quality,low
     local fpsSeconds,frames=0,0
     local effects=require(shared:WaitForChild("Effects")).new(player)
-    local started=false
+    local slotX,stamp,snapshotAt
     local bedLeft=0
     local chase=false
     local previous
@@ -1431,18 +1431,24 @@ local function createPanorama()
     leave.Activated:Connect(function()
         if screen=="ride" or screen=="sleep" then event:FireServer("close") end
     end)
-    local function sync(left,serverTime)
-        if not started then
-            started=true
+    local function cityTime()
+        if not stamp or screen=="menu" or screen=="pause" or screen=="sleep" then return snapshotAt end
+        -- Одна отметка времени с сервером. Время сети и загрузки города не
+        -- превращается в постоянное отставание вагона от твёрдой оболочки.
+        return snapshotAt+math.clamp(workspace:GetServerTimeNow()-stamp,0,3)
+    end
+    local function sync(left,serverTime,sentAt)
+        stamp,snapshotAt=sentAt,serverTime or data.seconds
+        if slotX~=spawnPosition.X then
+            slotX=spawnPosition.X
             -- Ошибка декораций не должна блокировать вход, паузу и загрузку FarmOS.
-            local ok,result,setQuality=pcall(world.new,spawnPosition,route,transit,game:GetService("Lighting"),workspace.Terrain)
+            local ok,result,setQuality=pcall(world.new,spawnPosition,route,transit,game:GetService("Lighting"),
+                workspace.Terrain,cityTime(),data.clockShift)
+            tick,quality,low=nil,nil,nil
             if ok then tick,quality=result,setQuality else warn("Tsyuriz",result) end
         end
-        local secondsNow=serverTime or data.seconds
-        if not seconds or screen~=previous or math.abs(seconds-secondsNow)>0.12 then
-            seconds=secondsNow
-            if tick then tick(seconds,data.clockShift) end
-        end
+        seconds=cityTime()
+        if tick then tick(seconds,data.clockShift) end
         bedLeft=left or 0
         if screen=="ride" and previous=="walk" then chase=false end
         previous=screen
@@ -1464,7 +1470,7 @@ local function createPanorama()
             fpsSeconds,frames=0,0
         end
         local awake=screen~="menu" and screen~="pause" and screen~="sleep"
-        if awake then seconds=math.min(seconds+dt,data.seconds+1.4) end
+        if awake then seconds=if stamp then cityTime() else math.min(seconds+dt,data.seconds+1.4) end
         if screen=="sleep" then bedLeft-=dt end
         cityUI.step(dt,seconds)
         delta+=dt
@@ -1491,11 +1497,11 @@ local function createPanorama()
             if chase then
                 -- Камера идёт вдоль маршрута и обходит дома на крутых поворотах.
                 local s=route.tram(seconds)
-                local x,z=route.point(s-9.8)
-                local eye=spawnPosition+Vector3.new(route.originX+x*route.scale,9.5*route.scale+route.lift,route.originZ+z*route.scale-3)
-                camera.CFrame=CFrame.lookAt(eye,cab.Position+Vector3.new(0,1.3,0))
+                local x,z=route.point(s-route.camera.behind)
+                local eye=spawnPosition+Vector3.new(route.originX+x*route.scale,route.camera.height-0.05,route.originZ+z*route.scale-3)
+                camera.CFrame=CFrame.lookAt(eye,cab.Position+Vector3.new(0,route.car.height*0.44,0))
             else
-                camera.CFrame=cab*CFrame.new(0,4,-4)
+                camera.CFrame=cab*CFrame.new(-0.45,route.camera.inside,-route.car.door/2)
             end
         elseif screen=="sleep" then
             camera.FieldOfView=66
@@ -1507,7 +1513,7 @@ local function createPanorama()
 end
 local syncWorld=createPanorama()
 
-event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,station,receipt,wet,serverTime)
+event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,station,receipt,wet,serverTime,sentAt)
     visit=station
     local site=if nextScreen=="market" then 4 elseif nextScreen=="civic" then 9 else nil
     if site then nextScreen=1 end
@@ -1534,7 +1540,7 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
     local changed=kioskChanged or not data or (#data.pcs~=#snapshot.pcs or data.speaker~=snapshot.speaker)
     data,status,screen,spawnPosition=snapshot,storage,nextScreen,spawn
     if snapshot.lang~="" then lang=snapshot.lang end
-    syncWorld(sleepLeft,serverTime)
+    syncWorld(sleepLeft,serverTime,sentAt)
     historyUI.sample(data)
     if not data.pcs[2] and historyUI.tab==3 then historyUI.tab=1 end
     radio:sync(if data.speaker then emitter else nil,data.volume,screen=="pause" or screen=="menu" or screen=="sleep")

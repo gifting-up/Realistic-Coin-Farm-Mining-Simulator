@@ -46,7 +46,7 @@ for i,id in {"grocery","toys","clothes","hardware"} do
         local pos=loc(i+8)
         assert(not CityLayout.inRiver(pos.X,-5,pos.Z))
         assert(not CityLayout.intersects(CityLayout.gate,pos.X,pos.Z,pos.X,pos.Z,1))
-        assert(math.abs(pos.X-32)>5 and math.abs(pos.X-104.6)>5)
+        assert(math.abs(pos.X-Route.track.west)>5 and math.abs(pos.X-Route.track.east)>5)
         if pos.Z<site.entrance.z then
             inside=true
             assert(math.abs(pos.X-site.entrance.x)<0.2)

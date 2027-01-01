@@ -136,7 +136,9 @@ function event:FireServer(action,index,sku)
     lastAction,lastIndex,lastSKU=action,index,sku
     if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3)) end
 end
-local shared={WaitForChild=function(_,key) return if key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="CityGuide" then CityGuide elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function() return CFrame.new(8,2,-32),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
+local visualTime,serverNow
+workspace.GetServerTimeNow=function() return serverNow end
+local shared={WaitForChild=function(_,key) return if key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="CityGuide" then CityGuide elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function(t) visualTime=t; return Route.poseAt(t,"T1"),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
 local services={SoundService={SetListener=function(self,mode,ear) self.ear=ear end},StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
@@ -642,9 +644,28 @@ assert(visible(one("Name","ReturnFromTrip")))
 local camera=workspace.CurrentCamera
 services.RunService.RenderStepped.fire(0.05)
 assert(camera.CameraType=="Scriptable" and camera.FieldOfView==74 and not prompts.Enabled)
+assert(math.abs(camera.CFrame.Position.Y-Route.car.base-Route.camera.inside)<0.001)
+do
+    local function transitSnapshot(mode,t,sent)
+        event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,nil,nil,false,t,sent)
+    end
+    serverNow=955.16
+    transitSnapshot("ride",35.73,955)
+    assert(math.abs(visualTime-35.89)<0.001)
+    serverNow+=0.23
+    services.RunService.RenderStepped.fire(0.23)
+    assert(math.abs(visualTime-36.12)<0.001)
+    transitSnapshot("pause",36.15,955.39)
+    serverNow+=11
+    services.RunService.RenderStepped.fire(1)
+    assert(visualTime==36.15)
+    transitSnapshot("ride",36.15,serverNow)
+    assert(visualTime==36.15)
+    screen("ride")
+end
 click("Outside")
 services.RunService.RenderStepped.fire(0.05)
-assert(camera.CFrame.Position.Y==9.5*Route.scale+Route.lift and shown("Inside"))
+assert(math.abs(camera.CFrame.Position.Y+0.05-Route.camera.height)<0.001 and shown("Inside"))
 click("Return to garage")
 assert(lastAction=="close")
 screen("walk")

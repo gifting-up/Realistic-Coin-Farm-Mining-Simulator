@@ -149,7 +149,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         if not root then return nil end
         local p=root.Position-offset
         for i,stop in stops do
-            if math.abs(p.X-stop.x)<7 and math.abs(p.Z-stop.z)<14 then return i end
+            if math.abs(p.X-stop.x)<path.stop.width/2+3.3 and math.abs(p.Z-stop.z)<path.stop.length/2+3*path.stop.stair+0.3 then return i end
         end
         return nil
     end
@@ -189,7 +189,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local stop=stops[i]
         if not root or not stop or not stop.actions[id] or root.Anchored then return false end
         local p=root.Position-offset
-        return math.abs(p.X-stop.x)<=path.stop.width/2+0.4 and p.Y>path.stop.level
+        local onDeck=math.abs(p.X-stop.x)<=path.stop.width/2+0.4
+        local doorX=stop.x-stop.side*(path.stop.gap-path.car.width/2)
+        local threshold=id=="board" and math.abs(p.X-doorX)<=1.4 and math.abs(p.Z-stop.z)<path.car.door/2-0.45
+        return (onDeck or threshold) and p.Y>path.stop.level
             and (root.Position-stop.actions[id]).Magnitude<=5.7
     end
     local function outside(player)
@@ -231,7 +234,8 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     end
     local lastScreen,activeBoard
     local function transportStep(player,time,screen,jump)
-        moveTransport(player,time,screen,jump,arrive)
+        local crossing=moveTransport(player,time,screen,jump,arrive)
+        if crossing and within(player,crossing,"board") then interact(player,"board") end
         local _,at=path.tram(time)
         local enabled=screen=="walk" and path.open(time) and at or nil
         if enabled~=activeBoard or lastScreen~=screen then

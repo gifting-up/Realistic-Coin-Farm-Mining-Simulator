@@ -39,7 +39,7 @@ try {
       return modules("StoreCatalog","Farm")+inject(v,"CLIENT","local function bootClient()\n"+sources.FarmOS+"\nend bootClient()");
     },
   };
-  for (const name of ["workshop","transport","city","scene"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","World","Residents")+test(name);
+  for (const name of ["workshop","transport","transit","city","scene"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","World","Residents")+test(name);
   run.residents=()=>objects+geometry+base+modules("CityLayout","Residents")+test("residents");
   const names=process.argv.length>2 ? process.argv.slice(2) : Object.keys(run);
   let count=0;

@@ -55,10 +55,10 @@ local function waterfront(path,slab)
         end
         for _,x in path.bridges do gap(x,5) end
         for _,track in L.tracks(path) do
-            local inner=4.525
+            local inner=path.track.inside
             gap(track.center.x+track.outer*(track.refuge-inner)/2,(inner+track.refuge)/2)
         end
-        for _,p in L.exits do if p.side==side then gap(p.x,p.width/2) end end
+        for _,p in L.exits do if p.side==side then gap(p.x,p.width/2+0.05) end end
         if side==1 then
             for _,p in L.piers do gap(p.center.x,p.size.x/2) end
             gap(path.landing(1),5)
@@ -91,13 +91,17 @@ local function waterfront(path,slab)
             end
         end
     end
-    for _,p in L.piers do
+    for i,p in L.piers do
         local x,z=p.center.x,p.center.z
         slab("PierDeck",x,-0.41,z,p.size.x,1,p.size.z,oak,planks)
         for _,side in {-1,1} do
-            local xx=x+side*(p.size.x/2-0.48)
-            slab("Bollard",xx,0.62,z-p.size.z/2+0.54,0.74,1.06,0.74,dark,metal)
-            slab("Fender",xx,-1.7,z-p.size.z/2,1,2.6,0.56,dark,metal)
+            local b=L.bollard(i,side,false)
+            slab("Bollard",b.X,b.Y,b.Z,0.74,1.06,0.74,dark,metal)
+            if i==1 then
+                local aft=L.bollard(i,side,true)
+                slab("Bollard",aft.X,aft.Y,aft.Z,0.74,1.06,0.74,dark,metal)
+            end
+            slab("Fender",b.X,-1.7,z-p.size.z/2,1,2.6,0.56,dark,metal)
         end
     end
     for _,x in path.bridges do
@@ -117,7 +121,7 @@ local function waterfront(path,slab)
         end
         for _,side in {-1,1} do
             -- Внешний настил служит безопасной зоной при приближении трамвая.
-            local outer=if side==track.outer then track.refuge else 4.525
+            local outer=if side==track.outer then track.refuge else path.track.inside
             local inner=track.size.x/2
             slab("Trestle",x+side*(outer+inner)/2,-0.37,mid,outer-inner,1.7,depth,dark,metal)
         end
@@ -139,7 +143,7 @@ local function streets(path,slab)
     for x=-42,168,10 do
         local blocked=false
         for _,ped in stripes do if math.abs(x-ped)<5.6 then blocked=true end end
-        if not blocked and math.abs(x-path.originX-8*path.scale)>8 and math.abs(x-path.originX-(8+2*path.radius)*path.scale)>8 then
+        if not blocked and math.abs(x-path.track.west)>8 and math.abs(x-path.track.east)>8 then
             mark("LaneMark",x,path.street,4.75,0.24)
         end
     end

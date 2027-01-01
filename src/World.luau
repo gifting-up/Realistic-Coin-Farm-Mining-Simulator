@@ -152,7 +152,8 @@ local function techDisplay(city,origin,detailGroup)
     for i=0,13 do box("Perforation",at-1.43+i*0.22,3.02,3.378,0.095,0.42,0.05,inside,nil,true) end
 end
 
-function World.new(spawn,path,transit,lighting,terrain)
+local activeCity
+function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
     local origin=spawn-v(0,0.05,3)
     local city=Instance.new("Model")
     city.Name="Tsyuriz"
@@ -316,8 +317,8 @@ function World.new(spawn,path,transit,lighting,terrain)
     part("ClockPin",dial*cf(0,0,0.39)*rot(0,pi/2,0),0.07,0.31,0.31,teal).Shape=Enum.PartType.Cylinder
     local hour=part("HourHand",dial,0.24,1.12,0.07,rgb(19,31,43))
     local minute=part("MinuteHand",dial,0.16,1.61,0.05,rgb(23,39,52))
-    local travel=transit.new(city,origin,path,function(group,id,pose,w,h,d,c,mat)
-        return make(group,id,pose+origin,w,h,d,c,mat)
+    local travel=transit.new(city,origin,path,function(group,id,pose,w,h,d,c,mat,kind)
+        return make(group,id,pose+origin,w,h,d,c,mat,kind)
     end,sign)
     local economy,night,lastLight=false,nil,nil
     local detailFrame,cursor=0,1
@@ -346,6 +347,7 @@ function World.new(spawn,path,transit,lighting,terrain)
         lighting.GlobalShadows=not eco
     end
     local function tick(time,clockShift)
+        if city~=activeCity then return end
         local minutes=path.minutes(time,clockShift)
         local daylight=math.clamp(0.55+math.cos((minutes-720)*pi/720)*2.1,0,1)
         if not lastLight or math.abs(minutes-lastLight)>0.2 or (minutes%1==0 and minutes~=lastLight) then
@@ -373,9 +375,13 @@ function World.new(spawn,path,transit,lighting,terrain)
         minute.CFrame=hand(-minutes*pi/30,0.74,0.329)
         return travel(time)
     end
-    tick(0,0)
-    updateDetails(#details)
+    -- Один город на клиенте даже при смене слота. Первая пакетная расстановка
+    -- выполняется в Workspace и сразу учитывает время загруженного профиля.
+    if activeCity then activeCity:Destroy() end
+    activeCity=city
     city.Parent=workspace
+    tick(initialTime or 0,initialShift or 0)
+    updateDetails(#details)
     return tick,quality
 end
 return World

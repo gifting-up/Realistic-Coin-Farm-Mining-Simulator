@@ -185,7 +185,7 @@ for _,id in {"Apple","Juice","Loaf","Jacket","Cap","Mannequin","OakSample","Tile
     "MiniTram","MiniTug","Robot"} do assert(#find("Name","Showcase"..id)>0,id) end
 for _,p in find("Name","Trestle") do
     local x=p.Position.X-origin.X
-    if x<32 or x>104.6 then assert(p.Size.X>=3.2) end
+    if x<Route.track.west or x>Route.track.east then assert(p.Size.X>=3.2) end
 end
 for _,exit in L.exits do
     for _,bar in find("Name","Fence") do

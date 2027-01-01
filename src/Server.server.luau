@@ -66,7 +66,8 @@ end
 
 local function send(p,a,receipt)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft,a.visit,receipt,a.room.swimming(p),a.data.seconds+a.elapsed)
+    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft,a.visit,receipt,a.room.swimming(p),
+        a.data.seconds+a.elapsed,workspace:GetServerTimeNow())
 end
 
 local function freeze(p,a)
@@ -199,7 +200,10 @@ local function leave(p)
     if not a then return end
     profiles[p]=nil
     slots[a.slot]=false
-    if a.room then a.room.model:Destroy() end
+    if a.room then
+        if a.screen=="ride" or a.pausedFrom=="ride" then a.room.unseat(p) end
+        a.room.model:Destroy()
+    end
     pending+=1
     sync(p,a,true)
     pending-=1

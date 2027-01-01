@@ -95,6 +95,11 @@ L.home=lot("garage","home",0,12,33,15,51)
 L.abbey=lot("abbey","landmark",-29.62,-102,11.556,16.506,12.6)
 L.tower=lot("tower","landmark",8,-102,8.496,30.6,8.28)
 L.piers={lot("pier","pier",-107,-37,12,1,10),lot("pier2","pier",132,-36,22,1,8)}
+function L.bollard(id,side,shore)
+    local site=L.piers[id]
+    return Vector3.new(site.center.x+side*(site.size.x/2-0.48),0.62,
+        site.center.z+(if shore then 1 else -1)*(site.size.z/2-0.54))
+end
 L.houses={}
 local function row(z,xs,yaw)
     for _,x in xs do
@@ -127,12 +132,12 @@ end
 
 function L.tracks(path)
     local out={}
-    local top=path.originZ-27*path.scale
+    local top=path.originZ+path.head*path.scale
     local length=path.straight*path.scale
-    for i,localX in {8,8+path.radius*2} do
-        local track=lot("track"..i,"track",path.originX+localX*path.scale,top-length/2,7.75,1.45,length)
+    for i,x in {path.track.west,path.track.east} do
+        local track=lot("track"..i,"track",x,top-length/2,path.track.bed,1.45,length)
         track.outer=if i==1 then -1 else 1
-        track.refuge=7.1
+        track.refuge=path.track.refuge
         table.insert(out,track)
     end
     return out
@@ -193,8 +198,7 @@ function L.graph(path)
         local dist=length(nodes[a],nodes[b])
         if not kind then
             local x1,x2=nodes[a].x,nodes[b].x
-            local left=path.originX+8*path.scale
-            local right=path.originX+(8+2*path.radius)*path.scale
+            local left,right=path.track.west,path.track.east
             if (x1-left)*(x2-left)<0 or (x1-right)*(x2-right)<0 then kind="crossing" end
         end
         table.insert(edges,{a,b,kind=kind or "walk"})

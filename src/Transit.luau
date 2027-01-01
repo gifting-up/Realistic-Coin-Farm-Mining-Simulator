@@ -1,4 +1,5 @@
 -- Координаты маршрута относительны центру мастерской. Движение и декорации локальные.
+local CityLayout=require(script.Parent:WaitForChild("CityLayout"))
 local Transit={}
 local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
 local rgb=Color3.fromRGB
@@ -10,7 +11,6 @@ local metal,neon,timber=Enum.Material.Metal,Enum.Material.Neon,Enum.Material.Woo
 function Transit.new(parent,origin,path,make,sign)
     local scale=path.scale
     local car=path.car
-    local sx,sy,sz=car.width/3.62,car.height/3.77,car.length/10.8
     local offset=v(path.originX,path.lift,path.originZ)
     local function scaled(pose)
         return pose+pose.Position*(scale-1)
@@ -37,7 +37,7 @@ function Transit.new(parent,origin,path,make,sign)
         for k=0,n-1 do build(k*path.length/n,path.length/n) end
     end
     spaced(2,function(s,d)
-        link("Ballast",point(s,0.84),point(s+d,0.84),4.8,0.56,gravel,Enum.Material.Pebble)
+        link("Ballast",point(s,0.84),point(s+d,0.84),path.track.bed/scale,0.56,gravel,Enum.Material.Pebble)
         link("Viaduct",point(s,0.32),point(s+d,0.32),5.18,0.5,rail,Enum.Material.Concrete)
         for _,side in {-1,1} do
             local x=side*path.gauge/2
@@ -49,7 +49,7 @@ function Transit.new(parent,origin,path,make,sign)
     spaced(1.25,function(s)
         part("Sleeper",frame(s,1.185),3.7,0.13,0.26,wood,timber)
     end)
-    local contact=(car.base+5.38*sy-path.lift)/scale+0.07
+    local contact=(car.base+car.collector+0.095-path.lift)/scale
     spaced(8.5,function(s,d)
         -- Сдвигаем ряд на полшага, чтобы обе дороги прошли между опорами.
         s+=d*0.5
@@ -57,9 +57,9 @@ function Transit.new(parent,origin,path,make,sign)
         part("Pier",p*cf(0,-2.94,0),4,6.12,0.68,rail,Enum.Material.Concrete)
         -- Внутренняя сторона пути свободна от обеих платформ.
         if math.abs(p.Position.Z-path.crossZ)>2.7 then
-            part("MastFoot",p*cf(3.14,0.65,0),0.94,0.3,0.86,rail,Enum.Material.Concrete)
-            part("CatenaryMast",p*cf(3.21,(contact+1.17)/2,0),0.15,contact-0.25,0.15,dark,metal)
-            part("Crossarm",p*cf(1.45,contact+0.38,0),3.82,0.1,0.12,dark,metal)
+            part("MastFoot",p*cf(3.58,0.65,0),0.94,0.3,0.86,rail,Enum.Material.Concrete)
+            part("CatenaryMast",p*cf(3.58,(contact+1.17)/2,0),0.15,contact-0.25,0.15,dark,metal)
+            part("Crossarm",p*cf(1.56,contact+0.38,0),4.22,0.1,0.12,dark,metal)
             part("Insulator",p*cf(0,contact+0.19,0),0.16,0.36,0.16,teal)
         end
         for i=0,3 do
@@ -81,7 +81,7 @@ function Transit.new(parent,origin,path,make,sign)
             stopPart("Column",2.94,5.2,k*9.72,0.34,10.4,0.34,teal,metal)
             stopPart("Leg",2.41,0.7,k*3.2,1.3,1.4,0.36,dark,metal)
         end
-        local panel=stopPart("StationName",0,9.3,10.68,6.96,1.52,0.15,dark)
+        local panel=stopPart("StationName",0,9.3,cfg.length/2-0.32,cfg.width-0.04,1.52,0.15,dark)
         sign(panel,"T1   "..name:upper(),pale,Enum.NormalId.Front)
         sign(panel,"T1   "..name:upper(),pale)
         stopPart("Bench",2.41,1.56,0,1.96,0.32,8,wood,timber)
@@ -90,84 +90,77 @@ function Transit.new(parent,origin,path,make,sign)
     local gates={}
     local elevated=origin+offset
     -- Дорожное полотно и переходы пешеходов принадлежат серверной модели района.
-    local atStreet=-27-path.crossZ
+    local atStreet=path.head-path.crossZ
+    local gateSize=path.gate
     for _,cross in {{8,atStreet},{path.center+path.radius,path.half+path.straight-atStreet}} do
         local x,at=cross[1],cross[2]
-        part("CrossingDeck",cf(x,1.24,path.crossZ),1.91,0.24,5.4,rail,metal)
+        part("CrossingDeck",cf(x,1.24,path.crossZ),path.gauge-0.16,0.24,gateSize.halfRoad*2/scale,rail,metal)
         for _,k in {-1,1} do
-            local pivot=cf(x+k*4,2.96,path.crossZ+k*2.65)
+            local pivot=cf(x+k*gateSize.offset/scale,2.96,path.crossZ+k*gateSize.halfRoad/scale)
             part("GatePost",pivot*cf(0,-0.87,0),0.45,1.94,0.46,dark,metal)
             part("SignalArm",pivot*cf(0,0.38,-0.5*k),0.24,0.24,1.47,dark,metal)
             local lamp=part("Signal",pivot*cf(0,0.39,-1.13*k),0.35,0.32,0.36,red,neon)
-            local bar=part("Barrier",pivot,0.16,0.17,5.04,pale,metal)
+            local bar=part("Barrier",pivot,0.16,0.17,gateSize.span/scale,pale,metal)
             local stripes={}
             for n=1,4 do stripes[n]=part("Stripe",pivot,0.18,0.19,0.54,red) end
             table.insert(gates,{pivot=pivot,arm=bar,dir=k,at=at,light=lamp,stripes=stripes})
         end
     end
-    local leaves={}
+    -- Никаких неявных смещений сборки. Даже первый кадр до активации физики
+    -- строится из одной позы и сохранённых локальных CFrame. Массивы переиспользуются.
+    local bodies={}
+    local function register(model,part,frame,sliding)
+        local body=bodies[model]
+        local n=#body.parts+1
+        body.parts[n]=part
+        body.localFrames[n]=frame
+        if sliding then body.leaves[n]=math.sign(frame.Position.Z) end
+        return part
+    end
+    local function move(model,pose,time)
+        local body=bodies[model]
+        local open=path.door(time)
+        if body.pose==pose and body.open==open then return end
+        body.pose,body.open=pose,open
+        for n,frame in body.localFrames do
+            local dir=body.leaves[n]
+            if dir then
+                local dx,dz=path.leaf(time,dir)
+                frame=frame*cf(dx,0,dz)
+            end
+            body.worldFrames[n]=pose*frame
+        end
+        workspace:BulkMoveTo(body.parts,body.worldFrames,Enum.BulkMoveMode.FireCFrameChanged)
+    end
+    local fabric=Enum.Material.Fabric
+    local cream,ink,amber=rgb(248,241,213),rgb(23,39,55),rgb(247,175,66)
     local function vehicle(name,w,h,d,paint)
         local model=Instance.new("Model")
         model.Name=name.."Assembly"
-        local train=name=="Tram"
-        local x,y,z=scale,scale,scale
-        if train then x,y,z=sx,sy,sz end
-        local root=make(model,name,cf(0,0,0),w*x,h*y,d*z,paint,metal)
+        local root=make(model,name,cf(0,0,0),w,h,d,paint,metal)
         model.PrimaryPart=root
-        local function add(id,pose,bw,bh,bd,color,mat)
-            local wheel=train and (id=="Bogie" or id=="Wheel" or id=="AxleCap")
-            local dx,dy,dz=x,y,z
-            if wheel then dx,dy,dz=scale,scale,scale end
-            local p=pose.Position
-            local frame=pose+v(p.X*(dx-1),p.Y*(dy-1),p.Z*(z-1))
-            local piece=make(model,id,frame,bw*dx,bh*dy,bd*dz,color,mat)
-            piece.Massless=true
-            local sliding=(id=="Door" or id=="DoorGlass") and pose.Position.X<0
-            local joint=Instance.new(if sliding then "Weld" else "WeldConstraint")
-            if sliding then
-                joint.C0=frame
-                table.insert(leaves,{weld=joint,base=frame,dir=math.sign(pose.Position.Z)})
-            end
-            joint.Part0=root
-            joint.Part1=piece
-            joint.Parent=piece
-            piece.Anchored=false
-            return piece
+        bodies[model]={parts={},localFrames={},worldFrames={},leaves={}}
+        register(model,root,cf(0,0,0))
+        local function add(id,frame,bw,bh,bd,color,mat,sliding,kind)
+            return register(model,make(model,id,frame,bw,bh,bd,color,mat,kind),frame,sliding)
         end
+        model.Parent=parent
         return model,add
     end
-    -- Локальные R6-манекены с сидячей позой и формой. Мотор соединяет каждую часть с торсом.
+    -- Сидящий манекен Roblox. Голова, руки и кисти относятся к той же
+    -- системе координат, что и сиденье. На манекене нет анимации или физики.
     local function operator(craft,build,seat,jacket,skin,role)
         local rig=Instance.new("Model")
         rig.Name="Driver"
-        local scale=path.scale
-        local anchor=seat
-        if role=="Conductor" then
-            local p=seat.Position
-            anchor=cf(p.X*sx/scale,p.Y*sy/scale,p.Z*sz/scale)
-        end
         local function body(name,pose,w,h,d,color,material)
-            local pos=anchor*pose
-            return make(rig,name,pos+pos.Position*(scale-1),w*scale,h*scale,d*scale,color,material)
+            local frame=seat*pose
+            return register(craft,make(rig,name,frame,w,h,d,color,material or fabric),frame)
         end
-        local root=body("HumanoidRootPart",cf(0,0.58,0),0.84,0.82,0.42,dark)
+        local root=body("HumanoidRootPart",cf(0,0.8,0),1.26,1.52,0.7,dark)
         root.Transparency=1
         rig.PrimaryPart=root
-        local function joint(base,b,name)
-            local j=Instance.new("Motor6D")
-            j.Name=name
-            j.Part0=base
-            j.Part1=b
-            j.C0=base.CFrame:ToObjectSpace(b.CFrame)
-            j.Parent=base
-            b.Massless=true
-            b.Anchored=false
-            return b
-        end
-        joint(craft.PrimaryPart,root,"DriverMount")
-        local fabric=Enum.Material.Fabric
-        local torso=joint(root,body("Torso",cf(0,0.58,0),0.84,0.86,0.43,jacket,fabric),"RootJoint")
-        local head=joint(torso,body("Head",cf(0,1.28,0),0.57,0.54,0.54,skin),"Neck")
+        body("Torso",cf(0,1.02,0),1.38,1.47,0.72,jacket)
+        local head=body("Head",cf(0,2.25,-0.05),0.97,1,0.95,skin,Enum.Material.SmoothPlastic)
         local mesh=Instance.new("SpecialMesh")
         mesh.MeshType=Enum.MeshType.Head
         mesh.Scale=v(1.17,1.02,1.17)
@@ -177,230 +170,306 @@ function Transit.new(parent,origin,path,make,sign)
         face.Face=Enum.NormalId.Front
         face.Texture="rbxasset://textures/face.png"
         face.Parent=head
-        local function wear(id,pose,w,h,d,c)
-            joint(torso,body(id,pose,w,h,d,c,fabric),id)
-        end
         local capColor=if role=="Captain" then pale elseif role=="Pilot" then red else dark
-        wear("Cap",cf(0,1.57,0),0.69,0.19,0.66,capColor)
-        wear("Visor",cf(0,1.49,-0.4),0.67,0.05,0.21,dark)
-        wear("Badge",cf(0,1.58,-0.34),0.125,0.09,0.025,warm)
+        body("Cap",cf(0,2.78,-0.05),1.15,0.31,1.1,capColor)
+        body("Visor",cf(0,2.65,-0.71),1.08,0.09,0.36,dark)
+        body("Badge",cf(0,2.82,-0.61),0.22,0.15,0.04,warm)
         for _,k in {-1,1} do
             local side=if k==1 then "Right" else "Left"
-            joint(torso,body(side.." Leg",cf(k*0.215,0.19,-0.38)*rot(math.pi/2,0,0),0.41,0.89,0.37,dark,fabric),side.." Hip")
-            joint(torso,body(side.." Arm",cf(k*0.56,0.67,-0.32)*rot(1,0,0),0.27,0.81,0.29,jacket,fabric),side.." Shoulder")
-            wear("Hand",cf(k*0.56,0.42,-0.73),0.24,0.21,0.23,skin)
+            body(side.." Leg",cf(k*0.35,0.27,-0.53),0.63,0.55,1.57,ink)
+            body("Shin",cf(k*0.35,-0.48,-1.14),0.58,1.22,0.55,dark)
+            body("Boot",cf(k*0.35,-1.17,-1.31),0.62,0.34,0.93,ink)
+            body(side.." Arm",cf(k*0.88,1.2,-0.24)*rot(0.54,0,0),0.43,1.08,0.5,jacket)
+            body("Sleeve",cf(k*0.87,0.97,-0.95)*rot(0.38,0,0),0.41,0.41,1.14,jacket)
+            body("Hand",cf(k*0.86,1.17,-1.53),0.39,0.36,0.37,skin,Enum.Material.SmoothPlastic)
             if role=="Pilot" or role=="Sailor" then
-                wear("LifeVest",cf(k*0.24,0.6,-0.26),0.26,0.68,0.12,rgb(230,93,37))
-                wear("Tape",cf(k*0.24,0.67,-0.33),0.26,0.075,0.02,pale)
+                body("LifeVest",cf(k*0.4,1.07,-0.4),0.46,1.17,0.2,rgb(230,93,37))
+                body("Tape",cf(k*0.4,1.17,-0.51),0.46,0.13,0.035,pale)
             else
-                wear("Epaulet",cf(k*0.31,1.022,0),0.18,0.035,0.31,warm)
-                wear("Pocket",cf(k*0.23,0.72,-0.23),0.19,0.09,0.03,pale)
+                body("Epaulet",cf(k*0.55,1.77,0),0.33,0.06,0.51,warm)
+                body("Pocket",cf(k*0.39,1.23,-0.38),0.31,0.14,0.06,pale)
             end
         end
-        if role=="Conductor" then wear("Tie",cf(0,0.78,-0.235),0.1,0.43,0.04,red) end
+        local function item(name,pose,w,h,d,c,mat)
+            return build(name,seat*pose,w,h,d,c,mat or metal)
+        end
+        if role=="Conductor" then
+            body("Tie",cf(0,1.29,-0.41),0.15,0.78,0.07,red)
+            item("Dashboard",cf(0,0.81,-1.97),3.42,0.31,1.06,ink)
+            item("ControlPanel",cf(0,1.14,-2.16)*rot(-0.45,0,0),1.11,0.51,0.12,teal,neon)
+            for _,side in {-1,1} do
+                item("Controller",cf(side*0.86,1.12,-1.54),0.12,0.43,0.12,rail)
+                item("ControllerGrip",cf(side*0.86,1.19,-1.53),0.53,0.16,0.16,dark)
+                item("Switch",cf(side*1.35,1.01,-2.13),0.23,0.12,0.23,if side==1 then red else teal,neon)
+            end
+        else
+            -- Штурвал, стойка и спицы во всех шести лодках. Руки касаются обода.
+            item("HelmColumn",cf(0,0.08,-1.72),0.19,2.26,0.19,rail)
+            item("WheelHub",cf(0,1.17,-1.64),0.33,0.33,0.38,amber)
+            for j=0,7 do
+                local angle=math.pi*j/4
+                local base=cf(0,1.17,-1.55)*rot(0,0,angle)
+                item("HelmRim",base*cf(0.86,0,0),0.12,0.77,0.14,wood)
+                if j%2==0 then item("Spoke",base*cf(0.42,0,0),0.87,0.075,0.07,rail) end
+            end
+        end
         local human=Instance.new("Humanoid")
         human.DisplayName=role
         human.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
         human.EvaluateStateMachine=false
         human.AutoRotate=false
+        human.RequiresNeck=false
         human.BreakJointsOnDeath=false
         human.Parent=rig
         rig.Parent=craft
-        build("Dashboard",seat*cf(0,0.25,-0.84),1.31,0.18,0.3,dark,metal)
     end
-    local door=car.door/(2*sz)
-    local tram,add=vehicle("Tram",3.62,0.4,10.8,blue)
-    add("Aisle",cf(0,0.23,0),3.45,0.06,10.44,wood,timber)
-    add("Roof",cf(0,3.65,0),3.76,0.24,10.96,pale,metal)
-    add("InteriorLamp",cf(0,3.5,0),0.33,0.07,8.9,warm,neon)
-    for _,k in {-1,1} do
-        add("Bogie",cf(0,-0.29,3*k),2.3,0.32,1.79,dark,metal)
-        add("Cab",cf(0,0.77,5.32*k),3.54,1.12,0.16,blue)
-        add("Windshield",cf(0,2.31,5.31*k),3.32,1.91,0.06,glass,Enum.Material.Glass).Transparency=0.76
-        add("Bumper",cf(0,-0.05,5.53*k),3.12,0.25,0.28,dark,metal)
-        local dest=add("RoutePlate",cf(0,3.39,5.38*k),3.6,0.46,0.1,dark)
-        sign(dest,"T1   SEE",warm,if k<0 then Enum.NormalId.Front else Enum.NormalId.Back)
-        add("Sill",cf(k*1.819,0.31,0),0.04,0.1,10.5,teal,metal)
-        for _,side in {-1,1} do
-            add("EntryRail",cf(k*1.79,1.42,side*1.41),0.065,1.91,0.06,warm,metal)
-            add("Indicator",cf(k*1.835,1.1,side*4.96),0.04,0.15,0.3,warm,neon)
-            for vent=1,3 do
-                add("Vent",cf(k*1.83,0.48+vent*0.12,side*3.1),0.025,0.055,1.12,dark,metal)
-            end
-        end
-        for _,side in {-1,1} do
-            add("Skirt",cf(k*1.77,0.82,side*3.28),0.1,1.24,4.05,blue)
-            add("Trim",cf(k*1.78,1.47,side*3.28),0.12,0.21,4.05,pale)
-        end
-        add("Eave",cf(k*1.77,3.39,0),0.1,0.28,10.62,pale)
-        for _,z in {-5.24,-3.18,-1.34,1.34,3.18,5.24} do add("Pillar",cf(k*1.75,2.41,z),0.16,1.82,0.16,pale) end
-        for _,z in {-4.18,-2.26,2.26,4.18} do
-            add("Window",cf(k*1.74,2.405,z),0.04,1.66,if math.abs(z)<3 then 1.68 else 1.9,glass,Enum.Material.Glass).Transparency=0.55
-        end
-        for _,side in {-1,1} do
-            add("Headlight",cf(side*1.12,0.79,k*5.42),0.48,0.29,0.08,if k<0 then warm else red,neon)
-            add("Door",cf(k*1.855,1.73,side*door/2),0.07,3.12,door,teal,metal)
-            add("DoorGlass",cf(k*1.905,2.32,side*door/2),0.04,1.44,door-0.2,dark)
-            add("Handrail",cf(k*1.48,1.87,side*1.42),0.067,3.19,0.067,warm,metal)
-            for _,wheel in {-0.53,0.53} do
-                local z=side*3+wheel
-                add("Wheel",cf(k*1.1,-0.38,z),0.26,0.84,0.84,dark,metal).Shape=Enum.PartType.Cylinder
-                add("AxleCap",cf(k*1.26,-0.38,z),0.07,0.38,0.38,rail,metal).Shape=Enum.PartType.Cylinder
-            end
-        end
-        for _,z in {-3,-1.7,1.7,3.1} do
-            add("PassengerSeat",cf(k*1.04,0.74,z),0.93,0.94,0.87,teal)
-            add("SeatBack",cf(k*1.04,1.65,z+0.4),0.94,1.15,0.16,blue)
-        end
-        -- Плечи ромбовидного токоприёмника.
-        for _,h in {-1,1} do
-            add("Pantograph",cf(0,4.585+h*0.391,k*0.62)*rot(k*h*0.562,0,0),0.1,0.1,1.48,dark,metal)
-        end
-    end
-    add("Collector",cf(0,5.38,0),1.52,0.095,0.19,dark,metal)
-    add("DriverSeat",cf(0.84,0.71,-4.21),0.89,0.9,0.83,blue)
-    operator(tram,add,cf(0.84,1.16,-4.21),blue,rgb(179,119,76),"Conductor")
-    tram.Parent=parent
 
-    local boat,attach=vehicle("Launch",3.58,0.98,8.8,pale)
-    attach("Deck",cf(0,0.53,0),3.53,0.17,8.67,wood,timber)
-    attach("Cabin",cf(0,1.05,-0.86),2.62,0.9,3.45,teal)
-    attach("CabinRoof",cf(0,2.99,-0.86),3.04,0.17,3.93,pale,metal)
-    attach("Motor",cf(0,0,4.82),1.08,1.73,0.84,dark,metal)
-    attach("Mast",cf(0,3.69,-0.58),0.09,1.47,0.09,rail,metal)
-    attach("Pennant",cf(0,4.12,-0.1),0.06,0.56,0.95,red,Enum.Material.Fabric)
-    attach("MastLamp",cf(0,4.51,-0.58),0.15,0.18,0.15,warm,neon)
+    local w,h,d=car.width,car.height,car.length
+    local tram,add=vehicle("Tram",w,car.deck*2,d,blue)
+    add("Aisle",cf(0,car.deck+0.013,0),w-0.46,0.026,d-0.46,wood,timber)
+    add("Roof",cf(0,h-0.17,0),w,0.34,d,cream,metal)
+    add("RoofVent",cf(0,h+0.15,6.49),4.5,0.3,4,dark,metal)
+    local door=car.door
+    local wheelY=path.track.railTop+car.wheelRadius-car.base
+    local rim=car.wheelRadius*2
+    local halfGauge=path.gauge*scale/2
+    local sill=2.82
+    local glassHeight=car.doorTop-sill
     for _,k in {-1,1} do
-        attach("Gunwale",cf(k*1.73,0.88,0),0.16,0.65,8.69,pale)
-        attach("GuardRail",cf(k*1.72,1.73,-2.14),0.06,0.06,4.42,rail,metal)
-        for n=0,3 do
-            attach("Stanchion",cf(k*1.72,1.45,-4.27+n*1.43),0.06,0.56,0.06,rail,metal)
+        -- Две компактные тележки. Оси отсчитываются от колеи, а не от ширины кузова.
+        add("Bogie",cf(0,wheelY+0.18,k*car.bogie),2*halfGauge-0.83,0.54,3.06,ink,metal)
+        for _,axle in {-1,1} do
+            local z=k*car.bogie+axle*car.wheelPitch
+            add("Axle",cf(0,wheelY,z),2*halfGauge,0.32,0.32,rail,metal).Shape=Enum.PartType.Cylinder
+            for _,side in {-1,1} do
+                local x=side*halfGauge
+                add("Wheel",cf(x,wheelY,z),0.68,rim,rim,dark,metal).Shape=Enum.PartType.Cylinder
+                add("AxleCap",cf(x+side*0.38,wheelY,z),0.09,0.7,0.7,rail,metal).Shape=Enum.PartType.Cylinder
+            end
         end
-        attach("Cushion",cf(k*1.16,1.5,3.8),0.93,1.12,0.14,teal,Enum.Material.Fabric)
-        attach("Waterline",cf(k*1.8,0.13,0),0.07,0.18,8.68,blue)
-        attach("SideGlass",cf(k*1.27,2.15,-0.86),0.1,1.35,3.45,dark,Enum.Material.Glass).Transparency=0.26
-        attach("CabinGlass",cf(0,2.16,-0.86+k*1.68),2.58,1.35,0.08,glass,Enum.Material.Glass).Transparency=0.33
-        attach("NavigationLight",cf(k*1.57,3.04,-2.14),0.18,0.19,0.21,if k<0 then red else rgb(80,255,140),neon)
+        -- Торцы, световой маршрутный указатель и низкая окантовка кузова.
+        local endZ=k*(d/2-0.14)
+        add("Cab",cf(0,(car.deck+sill)/2,endZ),w-0.2,sill-car.deck,0.28,blue,metal)
+        add("Windshield",cf(0,sill+glassHeight/2,endZ),w-0.44,glassHeight,0.12,glass,Enum.Material.Glass).Transparency=0.76
+        add("Bumper",cf(0,0.32,k*(d/2+0.04)),w-0.54,0.39,0.18,ink,metal)
+        local dest=add("RoutePlate",cf(0,h-0.47,endZ),w-0.08,0.9,0.28,ink)
+        sign(dest,"T1   ZÜRIZ",warm,if k<0 then Enum.NormalId.Front else Enum.NormalId.Back)
+        local x=k*(w/2-0.11)
+        add("Skirt",cf(k*w/2,-0.05,0),0.085,0.46,d-0.12,teal,metal)
+        add("Eave",cf(x,(car.doorTop+h)/2,0),0.23,h-car.doorTop,d-0.45,cream)
+        local lamp=add("InteriorLamp",cf(k*1.68,h-0.41,0),0.43,0.14,d-2.7,warm,neon)
+        local light=Instance.new("SurfaceLight")
+        light.Name="SaloonLight"
+        light.Face=Enum.NormalId.Bottom
+        light.Range=8
+        light.Angle=105
+        light.Brightness=0.46
+        light.Shadows=false
+        light.Color=warm
+        light.Parent=lamp
+        add("GrabBar",cf(k*1.43,h-1.38,0.91),0.11,0.11,16.9,amber,metal)
+        for _,z in {-6.61,-2.93,2.93,7.83} do
+            add("CeilingMount",cf(k*1.43,h-0.86,z),0.09,1.06,0.1,rail,metal)
+        end
         for _,side in {-1,1} do
-            attach("CabinPost",cf(k*1.27,2.18,-0.86+side*1.67),0.15,1.45,0.15,pale)
-            attach("BoatSeat",cf(k*1.16,1.04,2.5+side*0.68),0.89,0.81,1.07,blue)
-            attach("Fender",cf(k*1.91,0.4,side*2.72),0.23,0.79,0.79,dark).Shape=Enum.PartType.Cylinder
+            add("Headlight",cf(side*2.52,1.48,k*(d/2+0.025)),1.12,0.46,0.1,if k<0 then warm else red,neon)
+            add("EntryRail",cf(k*1.55,(car.deck+h-1.38)/2,side*(door/2+0.18)),0.12,h-1.38-car.deck,0.12,amber,metal)
+            local length=(d-door)/2
+            local z=side*(d+door)/4
+            add("LowerPanel",cf(x,(car.deck+sill)/2,z),0.22,sill-car.deck,length,blue,metal)
+            add("Trim",cf(k*(w/2+0.008),sill-0.34,z),0.032,0.24,length,cream)
+            for j=-1,1 do
+                add("Pillar",cf(x,sill+glassHeight/2,z+j*(length-0.22)/2),0.23,glassHeight,0.22,cream)
+            end
+            for _,seg in {-1,1} do
+                add("Window",cf(x,sill+glassHeight/2,z+seg*(length-0.22)/4),0.08,glassHeight,length/2-0.31,glass,Enum.Material.Glass).Transparency=0.66
+            end
+        end
+        -- По правому борту постоянное остекление. Слева две раздвижные створки.
+        local panel=path.doorFrame(k)
+        local doorHeight=car.doorTop-car.deck
+        add("DoorLeaf",panel*cf(0,-doorHeight/2+1.25,0),0.16,2.5,door/2,teal,metal,true)
+        add("DoorGlass",panel*cf(0,1.16,0),0.095,doorHeight-2.67,door/2-0.22,glass,Enum.Material.Glass,true).Transparency=0.51
+        add("DoorHeader",panel*cf(0,doorHeight/2-0.09,0),0.16,0.18,door/2,teal,metal,true)
+        for _,edge in {-1,1} do
+            add("DoorFrame",panel*cf(0,1.18,edge*(door/4-0.055)),0.16,doorHeight-2.64,0.11,teal,metal,true)
+        end
+        add("DoorButton",panel*cf(-0.1,-0.9,-k*0.97),0.09,0.36,0.33,amber,neon,true)
+        for _,z in car.seatRows do
+            local cushion,back=path.chair(k,z)
+            add("PassengerSeat",cushion,car.seatWidth,0.36,car.seatDepth,teal,fabric)
+            add("SeatBack",back,car.seatWidth,car.backHeight,0.2,blue,fabric)
+            add("SeatFrame",cushion*cf(0,-0.3,0),car.seatWidth-0.21,0.24,car.seatDepth-0.15,rail,metal)
+            add("SeatPedestal",cf(k*car.seatX,(car.seatTop-0.6+car.deck)/2,z),0.34,car.seatTop-0.6-car.deck,0.68,dark,metal)
+            add("SeatHandle",back*cf(0,car.backHeight/2,0),1.45,0.13,0.27,amber,metal)
+        end
+        -- Ромб токоприёмника с контактной лыжей над центром тележек.
+        local rise=(car.collector-h)/2
+        for _,level in {-1,1} do
+            local dz=1.76
+            add("Pantograph",cf(0,h+rise*(1+level/2),k*dz/2)*rot(k*level*math.atan(rise/dz),0,0),
+                0.13,0.13,math.sqrt(dz*dz+rise*rise),dark,metal)
         end
     end
-    operator(boat,attach,cf(0,1.12,-1.36),red,rgb(230,166,107),"Captain")
-    boat.Parent=parent
-    local tender,fit=vehicle("Tender",2.84,0.7,6.68,red)
-    fit("TeakDeck",cf(0,0.41,0),2.69,0.12,6.43,wood,timber)
-    fit("Outboard",cf(0,0.04,3.67),0.91,1.39,0.71,dark,metal)
-    fit("Helm",cf(0,0.75,-1.2),1.58,0.56,0.49,pale)
-    fit("Windscreen",cf(0,1.37,-1.36)*rot(-0.28,0,0),2.6,0.87,0.1,glass,Enum.Material.Glass).Transparency=0.48
-    for _,k in {-1,1} do
-        fit("Side",cf(1.34*k,0.65,0),0.16,0.6,6.64,red)
-        fit("Seat",cf(0,0.68,0.99+k*1.18),2.43,0.42,0.83,pale)
-        fit("RunningLight",cf(k*1.34,1,-1.48),0.14,0.1,0.32,warm,neon)
-    end
-    operator(tender,fit,cf(0,0.89,-0.19),teal,rgb(120,74,57),"Pilot")
-    tender.Parent=parent
-    local cutter,rig=vehicle("Cutter",3.42,0.92,9.78,blue)
-    rig("Deck",cf(0,0.52,0),3.29,0.12,9.63,wood,timber)
-    rig("Mast",cf(0,4.51,-0.67),0.11,7.86,0.11,pale,metal)
-    rig("Boom",cf(0,2.1,1.05),0.14,0.14,3.54,pale,metal)
-    for n=1,12 do
-        local d=(13-n)*0.28
-        rig("Mainsail",cf(0,1.92+0.5*n,-0.6+d/2),0.056,0.5,d,if n==8 or n==9 then teal else pale,Enum.Material.Fabric)
-    end
-    for _,k in {-1,1} do
-        rig("Side",cf(k*1.64,0.75,0),0.14,0.58,9.69,blue)
-        rig("Bench",cf(1.02*k,0.82,2.5),0.92,0.48,3.54,pale)
-        rig("BowLamp",cf(k*1.64,1.1,-4.3),0.19,0.12,0.26,warm,neon)
-    end
-    operator(cutter,rig,cf(-0.89,1.06,2.64),warm,rgb(216,149,106),"Sailor")
-    cutter.Parent=parent
-    -- Малый флот задан в stud. Размеры обшивки берутся из того же паспорта,
-    -- что и серверные оболочки. Ось −Z соответствует носу.
-    local function moored(i,name,paint)
-        local hull=path.fleet[i]
-        local w,d,h=hull.width,hull.length,hull.draft
-        local model,put=vehicle(name,w/scale,2*h/scale,d/scale,paint)
-        local function detail(id,x,y,z,bw,bh,bd,color,mat,angle)
-            return put(id,cf(x/scale,y/scale,z/scale)*(angle or rot(0,0,0)),bw/scale,bh/scale,bd/scale,color,mat)
+    add("LowerPanel",cf(w/2-0.11,(car.deck+sill)/2,0),0.22,sill-car.deck,door,blue,metal)
+    add("Trim",cf(w/2+0.008,sill-0.34,0),0.032,0.24,door,cream)
+    add("Window",cf(w/2-0.11,sill+glassHeight/2,0),0.08,glassHeight,door,glass,Enum.Material.Glass).Transparency=0.66
+    add("Collector",cf(0,car.collector,0),2.95,0.13,0.32,ink,metal)
+    local cabZ=-d/2+car.cabDepth
+    add("CabDivider",cf(0,1.38,cabZ),w-0.34,2.3,0.14,cream)
+    add("CabScreen",cf(0,5.08,cabZ),w-0.36,5.1,0.09,glass,Enum.Material.Glass).Transparency=0.84
+    add("CabRail",cf(0,2.61,cabZ),w-0.4,0.15,0.15,rail,metal)
+    local driver=cf(1.09,2.08,-d/2+2.99)
+    add("DriverSeat",driver*cf(0,-0.19,0),2.14,0.38,1.82,dark,fabric)
+    add("DriverBack",driver*cf(0,0.79,0.7),2.11,1.7,0.3,ink,fabric)
+    add("DriverBase",driver*cf(0,-1.1,0),0.67,1.52,0.79,rail,metal)
+    add("Console",driver*cf(0,-0.48,-2.13),3.04,2.64,0.6,dark,metal)
+    operator(tram,add,driver,blue,rgb(201,143,98),"Conductor")
+
+    local fleet={}
+    local names={"Launch","Tender","Cutter","Rowboat","RiverBus","Tug"}
+    local colors={pale,red,blue,teal,blue,red}
+    local uniforms={red,teal,warm,teal,blue,amber}
+    local helmZ={-0.83,0.2,2.77,1.77,-4.47,-1.27}
+    local roles={"Captain","Pilot","Sailor","Sailor","Captain","Pilot"}
+    local skins={rgb(230,166,107),rgb(120,74,57),rgb(216,149,106),rgb(169,107,78),rgb(233,174,128),rgb(143,87,63)}
+    -- Швартовы соединяют утки с реальными кнехтами. Точки в локальных stud
+    -- города, преобразование слота выполняет только make.
+    local function moor(i,add,cleat,side,shore)
+        local a=(path.poseAt(0,i)*cleat).Position
+        local b=CityLayout.bollard(if i==5 then 2 else 1,side,shore)
+        add("Cleat",cleat,0.44,0.23,0.39,rail,metal)
+        local mid=(a+b)*0.5-v(0,0.37,0)
+        for _,p in {a,b} do
+            make(railbed,"MooringLine",CFrame.lookAt((mid+p)*0.5,p),0.105,0.105,(p-mid).Magnitude,cream,fabric)
         end
-        detail("BoatDeck",0,h+0.1,0,w-0.1,0.2,d-0.1,wood,timber)
-        detail("Stem",0,h+0.34,-d/2,0.44,0.78,0.38,pale)
-        detail("Transom",0,h+0.38,d/2-0.12,w,0.8,0.24,paint,metal)
+    end
+    for i,boat in path.fleet do
+        local bw,bd,depth=boat.width,boat.length,boat.draft
+        local deck=depth+0.2
+        local paint=colors[i]
+        local model,put=vehicle(names[i],bw,2*depth,bd,paint)
+        fleet[i]=model
+        put("BoatDeck",cf(0,deck-0.1,0),bw,0.2,bd,wood,timber)
+        put("Stem",cf(0,deck+0.41,-bd/2-boat.bow),0.21,0.87,0.19,pale,metal)
+        put("Transom",cf(0,deck+0.4,bd/2-0.1),bw,0.8,0.2,paint,metal)
         for _,k in {-1,1} do
-            detail("Gunwale",k*(w/2-0.1),h+0.42,0,0.2,0.8,d,paint,metal)
-            detail("BowRail",k*(w/2-0.36),h+0.91,-d/2+0.52,0.2,0.24,1.32,pale,metal,rot(0,k*0.45,0))
+            local wedge,rim,edge=path.prow(i,k)
+            put("BowHull",wedge,2*depth,bw/2,boat.bow,paint,metal,false,"WedgePart")
+            put("BowDeck",wedge+v(0,depth+0.1,0),0.2,bw/2,boat.bow,wood,timber,false,"WedgePart")
+            put("BowRail",rim,0.15,0.8,edge,paint,metal)
+            put("BowTrim",rim+v(0,0.42,0),0.16,0.07,edge,pale,metal)
+            put("Gunwale",cf(k*(bw/2-0.1),deck+0.4,0),0.2,0.8,bd,paint,metal)
+            put("Waterline",cf(k*bw/2,0.13,0),0.045,0.17,bd-0.04,if i==1 then blue else pale)
+            put("RunningLight",cf(k*(bw/2-0.14),deck+0.87,-bd/2+0.89),0.21,0.14,0.35,
+                if k<0 then red else rgb(80,255,140),neon)
         end
-        model.Parent=parent
-        return model,detail
-    end
-    local rowboat,oar=moored(4,"Rowboat",teal)
-    for _,k in {-1,1} do
-        oar("Thwart",0,1,k*1.7,2.8,0.2,1.12,wood,timber)
-        oar("Oarlock",1.48*k,1.32,0,0.21,0.45,0.26,dark,metal)
-        oar("Oar",1.74*k,1.49,0,3.3,0.15,0.15,wood,timber,rot(0,k*0.69,0))
-        oar("Blade",3.12*k,1.49,-1.16,0.82,0.19,0.47,pale,timber,rot(0,k*0.69,0))
-    end
-    local bus,busPart=moored(5,"RiverBus",blue)
-    busPart("BusRoof",0,6.91,-0.65,6,0.34,14.4,pale,metal)
-    busPart("SunRoof",0,7.1,-0.3,3.9,0.08,9.4,dark,metal)
-    for _,k in {-1,1} do
-        busPart("BusGlass",2.78*k,4.8,-0.65,0.12,3.6,14.4,glass,Enum.Material.Glass).Transparency=0.46
-        busPart("BusGlass",0,4.8,-0.65+7.13*k,5.47,3.6,0.12,glass,Enum.Material.Glass).Transparency=0.46
-        busPart("BusStripe",2.79*k,2.03,-0.65,0.26,1.96,14.4,blue)
-        for j=0,5 do
-            busPart("BusPost",2.81*k,4.86,-7.76+2.84*j,0.24,3.79,0.21,pale)
-            busPart("BoatSeat",1.56*k,1.93,-6.4+j*2.35,1.65,1.71,1.58,teal)
-            busPart("Back",1.56*k,3.38,-5.7+j*2.35,1.65,1.62,0.21,teal)
+        local cabin=path.cabins[i]
+        local seat=cf(if i==3 then -1.12 else 0,deck+1.41,helmZ[i])
+        put("HelmSeat",seat*cf(0,-0.16,0),1.87,0.32,1.43,dark,fabric)
+        put("HelmBase",seat*cf(0,-0.86,0),0.44,1.1,0.56,rail,metal)
+        put("HelmBack",seat*cf(0,0.71,0.64),1.86,1.57,0.2,teal,fabric)
+        operator(model,put,seat,uniforms[i],skins[i],roles[i])
+        if cabin then
+            local cw,cd,z,top=cabin.width,cabin.length,cabin.z,cabin.top
+            local windows=top-deck-1.74
+            local y=deck+1.52+windows/2
+            local id=if i==5 then "BusGlass" elseif i==6 then "PilotGlass" else "CabinGlass"
+            put("CabinRoof",cf(0,top-0.11,z),cw,0.22,cd,pale,metal)
+            for _,k in {-1,1} do
+                put("CabinBase",cf(k*(cw/2-0.1),deck+0.76,z),0.2,1.52,cd,paint)
+                put("CabinBase",cf(0,deck+0.76,z+k*(cd/2-0.1)),cw-0.4,1.52,0.2,paint)
+                put(id,cf(k*(cw/2-0.07),y,z),0.1,windows,cd,glass,Enum.Material.Glass).Transparency=0.73
+                put(id,cf(0,y,z+k*(cd/2-0.07)),cw-0.24,windows,0.1,glass,Enum.Material.Glass).Transparency=0.76
+                local bays=if i==5 then 5 else 1
+                for j=0,bays do
+                    put("CabinPost",cf(k*(cw/2-0.105),y,z+(cd-0.21)*(j/bays-0.5)),0.21,windows,0.21,pale)
+                end
+            end
+        end
+        if i==1 then
+            put("Outboard",cf(0,0,7.95),1.78,2.85,1.39,dark,metal)
+            put("Mast",cf(0,6.51,-0.95),0.15,1.87,0.15,rail,metal)
+            put("Pennant",cf(0,6.85,-0.16),0.09,0.89,1.58,red,fabric)
+            put("MastLamp",cf(0,7.52,-0.95),0.25,0.3,0.25,warm,neon)
+            for _,k in {-1,1} do
+                put("GuardRail",cf(k*2.83,2.96,-3.52),0.1,0.1,6.94,rail,metal)
+                for n=0,3 do put("Stanchion",cf(k*2.83,2.35,-6.94+n*2.29),0.1,1.26,0.1,rail,metal) end
+                put("BoatSeat",cf(k*1.86,1.95,4.29),1.44,0.31,4.1,teal,fabric)
+                put("Cushion",cf(k*2.49,2.43,4.29),0.19,1.17,4.08,blue,fabric)
+                for _,j in {-1,1} do
+                    put("Fender",cf(k*3.13,0.66,j*4.48),0.38,1.29,1.29,dark).Shape=Enum.PartType.Cylinder
+                end
+            end
+        elseif i==2 then
+            put("Outboard",cf(0,0,6.05),1.5,2.29,1.17,dark,metal)
+            put("Helm",cf(0,1.58,-2.16),4.15,1.6,0.75,pale)
+            put("Windscreen",cf(0,2.95,-2.39),4.15,1.14,0.12,glass,Enum.Material.Glass).Transparency=0.54
+            put("BoatSeat",cf(0,1.75,3.83),3.94,0.31,1.56,cream,fabric)
+            put("Cushion",cf(0,2.36,4.53),3.94,1.49,0.24,cream,fabric)
+        elseif i==3 then
+            put("SailMast",cf(0,7.45,-1.11),0.3,12.9,0.3,pale,metal)
+            put("Boom",cf(0,5.75,1.79),0.22,0.22,5.84,pale,metal)
+            for n=1,12 do
+                local panelLength=(13-n)*0.465
+                put("Mainsail",cf(0,5.55+0.65*n,-1+panelLength/2),0.09,0.65,panelLength,
+                    if n==8 or n==9 then teal else pale,fabric)
+            end
+            put("Bench",cf(1.75,1.84,4.11),1.37,0.28,5.3,pale)
+        elseif i==4 then
+            put("Thwart",cf(0,1.18,-2.36),2.85,0.23,1.16,wood,timber)
+            for _,k in {-1,1} do
+                put("Oarlock",cf(1.48*k,1.55,-0.47),0.21,0.45,0.26,dark,metal)
+                put("Oar",cf(1.77*k,1.72,-0.7)*rot(0,k*0.69,0),3.3,0.15,0.15,wood,timber)
+                put("Blade",cf(3.08*k,1.72,-1.78)*rot(0,k*0.69,0),0.82,0.19,0.47,pale,timber)
+                moor(i,put,cf(-1.41,1.45,k*3.27),1,k>0)
+            end
+        elseif i==5 then
+            put("SunRoof",cf(0,7.13,-0.3),3.9,0.1,9.4,dark,metal)
+            for _,k in {-1,1} do
+                for j=0,3 do
+                    put("BoatSeat",cf(1.56*k,2.25,-2+j*2.35),1.65,0.34,1.58,teal,fabric)
+                    put("Back",cf(1.56*k,3.11,-1.3+j*2.35),1.65,1.69,0.21,teal,fabric)
+                end
+                moor(i,put,cf(2.98,2.02,-k*8.46),k,false)
+            end
+        else
+            put("CraneBase",cf(0,3.33,3),1.2,4.4,1.2,warm,metal)
+            put("CraneArm",cf(0,6.3,4.3)*rot(-0.65,0,0),0.48,0.52,4.43,warm,metal)
+            put("Hoist",cf(0,5.93,6),0.09,3.54,0.09,dark,metal)
+            put("Hook",cf(0,4.2,6),0.48,0.54,0.32,dark,metal)
+            for _,k in {-1,1} do
+                put("BoatSeat",cf(k*1.68,1.68,1.81),1.35,1.1,1.6,wood,timber)
+                put("Exhaust",cf(k*1.67,4.41,0.97),0.72,6.71,0.73,dark,metal)
+                for n=-1,1 do
+                    put("Tyre",cf(k*2.85,0.62,4.22*n),0.38,1.46,1.46,dark).Shape=Enum.PartType.Cylinder
+                    put("TyreRim",cf(k*3.04,0.62,4.22*n),0.08,0.72,0.72,rail,metal).Shape=Enum.PartType.Cylinder
+                end
+                moor(i,put,cf(k*2.46,2.06,-6.29),-1,k>0)
+            end
         end
     end
-    local tug,crane=moored(6,"Tug",red)
-    crane("PilotHouse",0,2.5,-2.3,4.4,2.8,5.5,pale,metal)
-    crane("PilotGlass",0,4.76,-2.3,4.25,1.76,5.26,dark,Enum.Material.Glass)
-    crane("PilotRoof",0,5.73,-2.3,4.65,0.22,5.87,warm,metal)
-    crane("CraneBase",0,3.33,3,1.2,4.4,1.2,warm,metal)
-    crane("CraneArm",0,6.3,4.3,0.48,0.52,4.43,warm,metal,rot(-0.65,0,0))
-    crane("Hoist",0,5.93,6,0.09,3.54,0.09,dark,metal)
-    crane("Hook",0,4.2,6,0.48,0.54,0.32,dark,metal)
-    for _,k in {-1,1} do
-        crane("BoatSeat",k*1.68,1.68,1.81,1.35,1.1,1.6,wood,timber)
-        crane("Exhaust",k*1.67,4.41,0.97,0.72,6.71,0.73,dark,metal)
-        for n=-1,1 do
-            crane("Tyre",k*2.85,0.62,4.22*n,0.38,1.46,1.46,dark).Shape=Enum.PartType.Cylinder
-            crane("TyreRim",k*3.04,0.62,4.22*n,0.08,0.72,0.72,rail,metal).Shape=Enum.PartType.Cylinder
-        end
-    end
-    local fleet={boat,tender,cutter,rowboat,bus,tug}
     local mooredPlaced=false
-    local lastOpen
+    local lastTime
     return function(t)
         local s,stop,waitTime=path.tram(t)
         local cab=path.poseAt(t,"T1")+origin
-        -- Подвижные створки задаются Weld.C0. Перемещаем только основу,
-        -- чтобы не перезаписывать положение подвижных частей при полном PivotTo.
-        tram.PrimaryPart.CFrame=cab
-        local amount=path.door(t)
-        if lastOpen~=amount then
-            lastOpen=amount
-            for _,leaf in leaves do
-                local dx,dz=path.leaf(t,leaf.dir)
-                leaf.weld.C0=leaf.base*cf(dx,0,dz)
-            end
-        end
+        if t==lastTime then return cab,stop,waitTime end
+        lastTime=t
+        move(tram,cab,t)
         for _,gate in gates do
             local q=path.crossing(s,gate.at,waitTime)
             if q~=gate.last then
                 gate.last=q
                 local arm=gate.pivot*rot(gate.dir*(1-q)*1.45,0,0)
-                gate.arm.CFrame=scaled(arm*cf(0,0,-2.52*gate.dir))+elevated
-                for n,stripe in gate.stripes do stripe.CFrame=scaled(arm*cf(0,0,-gate.dir*(n*1.21-0.54)))+elevated end
+                gate.arm.CFrame=scaled(arm*cf(0,0,-gateSize.span*gate.dir/(2*scale)))+elevated
+                for n,stripe in gate.stripes do stripe.CFrame=scaled(arm*cf(0,0,-gate.dir*(n-0.5)*gateSize.span/(4*scale)))+elevated end
                 gate.light.Color=if q>0 then red else teal
             end
         end
         for i,craft in fleet do
             if not mooredPlaced or path.fleet[i].speed>0 then
-                craft.PrimaryPart.CFrame=path.poseAt(t,i)+origin
+                move(craft,path.poseAt(t,i)+origin,t)
             end
         end
         mooredPlaced=true
