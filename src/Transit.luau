@@ -54,11 +54,15 @@ function Transit.new(parent,origin,path,make,sign)
         -- Сдвигаем ряд на полшага, чтобы обе дороги прошли между опорами.
         s+=d*0.5
         local p=frame(s,0)
-        part("Pier",p*cf(0,-2.94,0),4,6.12,0.68,rail,Enum.Material.Concrete)
-        -- Внутренняя сторона пути свободна от обеих платформ.
-        if math.abs(p.Position.Z-path.crossZ)>2.7 then
-            part("MastFoot",p*cf(3.58,0.65,0),0.94,0.3,0.86,rail,Enum.Material.Concrete)
-            part("CatenaryMast",p*cf(3.58,(contact+1.17)/2,0),0.15,contact-0.25,0.15,dark,metal)
+        -- Опоры под водой общие с физической моделью District. На берегу
+        -- башмак стоит на земле, над рекой — на боковой консоли настила.
+        if math.abs(p.Position.Z-path.crossZ)>3.3 then
+            local z=p.Position.Z*scale+path.originZ
+            local wet=z>CityLayout.river.back and z<CityLayout.river.front
+            local ground=((if wet then 0.48 else -0.02)-path.lift)/scale
+            part("MastFoot",p*cf(3.58,ground+0.14,0),0.94,0.28,0.86,rail,Enum.Material.Concrete)
+            local bottom,top=ground+0.28,contact+0.43
+            part("CatenaryMast",p*cf(3.58,(top+bottom)/2,0),0.17,top-bottom,0.17,dark,metal)
             part("Crossarm",p*cf(1.56,contact+0.38,0),4.22,0.1,0.12,dark,metal)
             part("Insulator",p*cf(0,contact+0.19,0),0.16,0.36,0.16,teal)
         end
@@ -76,10 +80,12 @@ function Transit.new(parent,origin,path,make,sign)
         stopPart("Platform",0,0.016,0,cfg.width,0.032,cfg.length,rail,Enum.Material.Concrete)
         stopPart("PlatformEdge",-cfg.width/2+0.24,0.055,0,0.42,0.046,cfg.length,warm)
         stopPart("Canopy",0,10.5,0,cfg.width,0.36,cfg.length,blue,metal)
-        stopPart("AwningLight",-0.6,10.23,0,0.42,0.16,19,warm,neon)
+        stopPart("AwningLight",-0.6,10.24,0,0.42,0.16,19,warm,neon)
         for _,k in {-1,1} do
             stopPart("Column",2.94,5.2,k*9.72,0.34,10.4,0.34,teal,metal)
             stopPart("Leg",2.41,0.7,k*3.2,1.3,1.4,0.36,dark,metal)
+            stopPart("CanopyBeam",0,10.095,k*9.72,cfg.width-0.36,0.45,0.42,dark,metal)
+            stopPart("NameHanger",k*2.66,10.19,cfg.length/2-0.32,0.15,0.26,0.15,rail,metal)
         end
         local panel=stopPart("StationName",0,9.3,cfg.length/2-0.32,cfg.width-0.04,1.52,0.15,dark)
         sign(panel,"T1   "..name:upper(),pale,Enum.NormalId.Front)
@@ -98,6 +104,8 @@ function Transit.new(parent,origin,path,make,sign)
         for _,k in {-1,1} do
             local pivot=cf(x+k*gateSize.offset/scale,2.96,path.crossZ+k*gateSize.halfRoad/scale)
             part("GatePost",pivot*cf(0,-0.87,0),0.45,1.94,0.46,dark,metal)
+            part("GateFoot",pivot*cf(0,-1.96,0),0.76,0.28,0.81,rail,Enum.Material.Concrete)
+            part("SignalMount",pivot*cf(0,0.18,0),0.18,0.27,0.19,dark,metal)
             part("SignalArm",pivot*cf(0,0.38,-0.5*k),0.24,0.24,1.47,dark,metal)
             local lamp=part("Signal",pivot*cf(0,0.39,-1.13*k),0.35,0.32,0.36,red,neon)
             local bar=part("Barrier",pivot,0.16,0.17,gateSize.span/scale,pale,metal)

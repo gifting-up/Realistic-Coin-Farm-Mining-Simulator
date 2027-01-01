@@ -1,7 +1,7 @@
 -- План в stud относительно начала личного города. Смещение слота добавляет создатель Part.
 local CityLayout={debug=false}
 local L=CityLayout
-L.bounds={left=-191,right=191,back=-379,front=103,ceiling=120}
+L.bounds={left=-191,right=191,back=-319,front=87,ceiling=120}
 L.river={left=-192,right=192,back=-80,front=-32,bottom=-16,surface=-4}
 L.exits={}
 for _,x in {-28,10} do
@@ -90,6 +90,7 @@ function L.intersects(site,x,z,tx,tz,margin)
     return clip(ax,bx,site.size.x) and clip(az,bz,site.size.z)
 end
 
+L.road={left=-182,right=187}
 L.gate=lot("gate","clear",22,4,12,12,17)
 L.home=lot("garage","home",0,12.15,33,20.745,50.3)
 -- Внутренние границы в stud, без смещения слота. Перегородки задают
@@ -103,34 +104,151 @@ function L.roomAt(p)
     if p.X>L.dividers.bath then return "bath" end
     return "kitchen"
 end
-L.abbey=lot("abbey","landmark",-29.62,-102,11.556,16.506,12.6)
-L.tower=lot("tower","landmark",8,-102,8.496,30.6,8.28)
+L.abbey=lot("abbey","landmark",-29.62,-98.4,11.556,16.506,12.6)
+L.tower=lot("tower","landmark",8,-98.4,8.496,30.6,8.28)
 L.piers={lot("pier","pier",-107,-37,12,1,10),lot("pier2","pier",132,-36,22,1,8)}
 function L.bollard(id,side,shore)
     local site=L.piers[id]
     return Vector3.new(site.center.x+side*(site.size.x/2-0.48),0.62,
         site.center.z+(if shore then 1 else -1)*(site.size.z/2-0.54))
 end
-L.houses={}
-local function row(z,xs,yaw)
-    for _,x in xs do
-        local i=#L.houses+1
-        local h=if i%3==0 then 32.4 else 21.6
-        table.insert(L.houses,lot("linden"..i,"house",x,z,12,h,11,yaw))
+-- Дома и дворы занимают ячейки между проездами. Размеры фасадов в stud.
+-- На южной стороне двора вход обращён к ближайшей поперечной улице.
+L.houses,L.blocks,L.gardens,L.parking={},{},{},{}
+local function block(kind,x,z,w,d)
+    local site=lot(kind..(#L.blocks+1),kind,x,z,w,0.12,d)
+    table.insert(L.blocks,site)
+    return site
+end
+local function house(x,z,w,d,reverse,style,floors)
+    local i=#L.houses+1
+    local kind=style or (1+(i*3+math.floor(i/4))%5)
+    local levels=floors or (if i%3==0 then 3 else 2)
+    local site=lot("linden"..i,"house",x,z,w,levels*11.4,d,if reverse then math.pi else 0)
+    site.style,site.levels=kind,levels
+    site.steps=point(x,z+(if reverse then -1 else 1)*(d/2+1.65))
+    table.insert(L.houses,site)
+end
+local function park(x,z,w,d)
+    local site=block("garden",x,z,w,d)
+    table.insert(L.gardens,{x=x,z=z,w=w,d=d,id=site.id})
+end
+local function parking(x,z,w,d,reverse)
+    local site=block("parking",x,z,w,d)
+    site.reverse=reverse
+    table.insert(L.parking,site)
+end
+local function square(x,z,w,d) block("square",x,z,w,d) end
+-- Старый город. Два ряда разного масштаба, садовые разрывы и торговая площадь.
+local west={{-160,23},{-132,23},{-96.5,22},{-69.5,22},{-32.5,24}}
+for i,p in west do
+    local x,w=p[1],p[2]
+    block("court",x,-130,w+2.4,29)
+    house(x,-134,w,18,false,i,if i==3 or i==4 then 3 else 2)
+    if i~=2 then
+        block("court",x,-192,w+2.4,29)
+        house(x,-191,w-1,18,true,6-i,if i==3 then 4 else 3)
+    end
+    if i~=3 then
+        block("court",x,-230,w+2.4,29)
+        house(x,-233,w,19,false)
     end
 end
-row(-102,{-151,-133,-115,-97,-79,-64,-9,48,86,125,141,174})
-row(-186,{-157,-140,-123,-106,-89,-72,-34,-16,0,51,86,136,172})
-row(-258,{-145,-123,-101,-79,-64,-35,-16,1,47,85,134,173},math.pi)
-row(58,{-155,-136,-117,-98,-79,-60,-41,-22,1,132,151,170},math.pi)
+parking(-146,-156,54,20,true)
+park(-83,-156,52,20)
+square(-32.5,-156,30,20)
+park(-132,-192,25,29)
+park(-96.5,-230,24,29)
+-- Внутри кольца T1 сплошной пешеходный бульвар ведёт от моста к фонтану.
+for _,x in {52,85} do
+    block("court",x,-133,19,35)
+    house(x,-136,16.6,22,false,if x==52 then 2 else 4)
+    if x==52 then park(x,-191,19,28)
+    else
+        block("court",x,-191,19,28)
+        house(x,-191,16,17,true,3,3)
+    end
+    square(x,-159,19,14)
+end
+-- Шесть торговых и городских касс объединены в два коротких квартала.
+for _,z in {-131,-231} do
+    for _,x in {5,132,166} do block("arcade",x,z,27,30) end
+end
+parking(4,-157,26,19,true)
+parking(132,-157,26,19,true)
+park(166,-157,25,19)
+for _,x in {4,132,166} do
+    block("court",x,-191,25,29)
+    house(x,-191,21,17,true)
+end
+-- Верхняя терраса и лес у разворотной петли.
+square(69,-234,49,35)
+park(31,-306,23,23)
+park(68,-310,49,13)
+park(105.5,-306,23,23)
+park(69,-260,29,14)
+park(-146,-263,53,28)
+parking(-83,-262,50,27,true)
+park(-32.5,-262,29,28)
+square(4,-263,25,28)
+park(132,-262,25,28)
+parking(166,-263,26,29,true)
+for _,x in {-160,-132,-96.5,-69.5,-32.5,3,132,166} do
+    block("court",x,-301,25,27)
+    house(x,-302,21.5,18,false,nil,2)
+end
+-- Площадки вдоль северного берега, между ними просветы на мосты и башни.
+park(-146,-98.5,53,15)
+square(-83,-98.5,52,15)
+square(-30,-98.5,30,15)
+square(2,-98.5,22,15)
+park(52,-98.5,19,15)
+square(85,-98.5,19,15)
+square(129,-98.5,34,15)
+park(171,-98.5,21,15)
+-- Южный берег. Лодочный двор, жилые улочки, парк Seepark и сквер у Hof.
+park(-146,-2,53,26)
+square(-83,-4,52,34)
+park(-37,0,20,37)
+for _,x in {-160,-132,-96.5,-69.5} do
+    block("court",x,34,25,29)
+    house(x,37,21,19,true)
+end
+parking(-146,66,54,26,false)
+park(-83,66,52,26)
+block("court",-37,33,20,24)
+house(-37,35,16,16,true)
+park(-26,64,39,30)
+block("court",7,64,25,30)
+house(7,66,22,20,true,1,2)
+park(52,-4,19,29)
+square(85,-4,19,29)
+square(68,35,48,34)
+park(69,59,27,13)
+park(32,80.5,15,12)
+park(103,80.5,11,12)
+park(142,34,31,31)
+parking(169,33,20,30,false)
+square(168,-6,16,30)
+square(121,-6,13,28)
+park(141,-7,8,27)
+for _,x in {121,149,175} do
+    block("court",x,69,24,29)
+    house(x,71,20,18,true)
+end
+-- Зелёная граница между последней улицей и склонами по краю слота.
+for _,strip in {{-187,10},{189.5,5}} do
+    block("greenbelt",strip[1],-202,strip[2],236)
+    block("greenbelt",strip[1],31,strip[2],114)
+end
 L.shops={}
-for _,spec in {{"market",135,-161},{"civic",139,-313},{"grocery",-5,-161},
-    {"toys",-5,-313},{"clothes",170,-313},{"hardware",172,-161}} do
+for _,spec in {{"market",132,-132},{"civic",132,-232},{"grocery",5,-132},
+    {"toys",5,-232},{"clothes",166,-232},{"hardware",166,-132}} do
     local id,x,z=table.unpack(spec)
-    local site=lot(id,"shop",x,z,25,12,17)
+    local site=lot(id,"shop",x,z,25.8,14.4,18)
     site.cashier=point(x,z-5.8)
     site.counter=point(x,z-3)
-    site.opening={x=7.8,y=9.4}
+    site.opening={x=8.3,y=10.4}
     L.shops[id]=site
 end
 -- Позиция корня в пределах прикассового прохода. Окно нельзя открыть из-за задней стены.
@@ -169,28 +287,81 @@ function L.protected(path)
     return zones
 end
 
+-- Габариты задаются вместе с опорами. Суда проверяются по тем же объёмам.
+function L.waterWorks(path)
+    local list={}
+    local function span(kind,x,z,w,d,lo,hi)
+        local p=lot(kind..(#list+1),kind,x,z,w,hi-lo,d)
+        p.y=(lo+hi)/2
+        table.insert(list,p)
+    end
+    local bed=L.river.bottom
+    for _,x in path.bridges do
+        for _,k in {-1,1} do
+            local leg=x+k*3.97
+            span("BridgeBeam",leg,-56,1,48,-1.89,-1.03)
+            for _,z in {-69,-43} do
+                span("BridgePile",leg,z,1.22,1.32,bed,-2.62)
+            end
+        end
+        for _,z in {-69,-43} do span("BridgeCapBeam",x,z,9.3,1.5,-2.62,-1.89) end
+    end
+    for _,site in L.piers do
+        for _,k in {-1,1} do
+            local x,z=site.center.x+k*(site.size.x/2-1.05),site.center.z
+            span("PierJoist",x,z,1.14,site.size.z,-1.58,-0.91)
+            for _,side in {-1,1} do
+                span("PierPile",x,z+side*(site.size.z/2-1),1.1,1.15,bed,-1.58)
+            end
+        end
+    end
+    for _,t in L.tracks(path) do
+        local x=t.center.x
+        for _,z in {-70,-56,-42} do
+            span("RailPier",x,z,6.6,2.4,bed,-2.28)
+            span("PierHead",x+t.outer*0.325,z,14.45,2.8,-2.28,-1.41)
+            span("Bearing",x,z,7.8,2.64,-1.41,-1.125)
+            for _,k in {-1,1} do span("WingBearing",x+k*5.8,z,1.85,2.2,-1.41,-1.22) end
+        end
+    end
+    return list
+end
+
 L.lookouts={point(-158,-20),point(68,44)}
-L.fountain=lot("fountain","landmark",139,-241,12,8,9)
-L.bikes={point(-67,-151),point(78,22),point(84,-309),point(-153,-298)}
-L.gardens={point(-40,-309),point(142,32),point(-83,7),point(-133,-309)}
+L.fountain=lot("fountain","landmark",68,-236,14,9,12)
+L.bikes={point(-39,-154),point(80,26),point(76,-158),point(-88,-98)}
 L.trees={}
 local function tree(x,z,base)
-    local seed=(math.abs(x*73+z*109)+31*#L.trees)%997
-    table.insert(L.trees,{x=x,z=z,seed=seed,kind=({"linden","birch","fir"})[1+seed%3],
-        base=base or -0.02,height=6.4+seed%19*0.1,angle=seed*0.31,lean=(seed%13-6)*0.014})
+    if x<=-182 or x>=187 then base=0.055 end
+    local seed=(math.abs(x*146+z*218)+31*#L.trees)%997
+    seed=math.floor(seed)
+    local kind=({"linden","birch","fir"})[1+seed%3]
+    local h=16.25+seed%48/4
+    local trunk=h*(if kind=="fir" then 0.39 else 0.46)
+    table.insert(L.trees,{x=x,z=z,seed=seed,kind=kind,base=base or -0.02,height=h,
+        trunk=trunk,width=0.84+h*0.022,angle=seed*0.31,lean=(seed%13-6)*0.012})
 end
 for _,g in L.gardens do
+    local count=math.max(1,math.floor(g.w/11))
     for _,side in {-1,1} do
-        for n=-2,2 do tree(g.x+8*n,g.z+9*side,0.535) end
+        for n=1,count do tree(g.x+g.w*((n-0.5)/count-0.5),g.z+g.d*0.32*side,0.52) end
     end
 end
-for _,x in {-87,-71,-37,-20,-3,49,84,131,144,174} do tree(x,-116) end
-for _,x in {-179,184} do
-    for _,z in {73,27,-5,-109,-147,-185,-235,-264,-322,-348} do tree(x,z) end
+for _,x in {-183,-161,-138,-114,-88,-62,-36,-13,9,149,182} do
+    tree(x,-316)
+end
+for _,x in {-187,188} do
+    for _,z in {76,49,23,-6,-99,-135,-177,-219,-253,-292} do tree(x,z) end
+end
+for _,x in {55,83} do
+    tree(x,85)
+end
+for _,x in {50,86} do
+    for _,z in {-246,-223,25,46} do tree(x,z,0.055) end
 end
 function L.trunk(t)
-    local r=t.height*math.sin(t.lean)
-    return t.x-r*math.cos(t.angle),t.base+t.height*math.cos(t.lean),t.z+r*math.sin(t.angle)
+    local r=t.trunk*math.sin(t.lean)
+    return t.x-r*math.cos(t.angle),t.base+t.trunk*math.cos(t.lean),t.z+r*math.sin(t.angle)
 end
 
 -- Улицы, мосты и съезды используют одну сеть. Станции добавляются после расчёта Route.
@@ -217,54 +388,70 @@ function L.graph(path)
     for i,x in path.bridges do
         link(node("n"..i,x,-86,"bridge"),node("s"..i,x,-26,"bridge"),"bridge")
     end
-    line(node("westEnd",-158,-26),node("moor",-107,-26),"s1",
+    line(node("westEnd",-178,-26),node("look",-158,-26),node("wharf",-114,-26),node("moor",-107,-26),"s1",
         node("bank1",-28,-26),node("yard",-22,-26),node("bank2",10,-26),node("side",18,-26))
-    line("yard",node("door",-22,17),node("corner",-22,43),node("court",22,43),node("south",22,12),
+    line("yard",node("toDoor",-22,16),node("door",-22,17),node("corner",-22,43),node("court",22,43),node("south",22,12),
         node("home",22,4,"home"),node("entry",22,-3))
     line("side",node("hofWalk",18,-3),"entry")
     line("s2",node("island",middle,12),node("tramView",middle,L.lookouts[2].z-5))
-    line("westEnd",node("riverView",L.lookouts[1].x,L.lookouts[1].z-4))
+    line("look",node("riverView",L.lookouts[1].x,L.lookouts[1].z-4))
     line("s3",node("lake",east,12))
     line("south","island",node("tramWalk",94,12),node("safeCross",94,-6),
         node("eastSide",120,-6),node("shoreEast",120,12),node("promenade",132,12),"lake")
-    line("shoreEast",node("parkEntrance",120,32),node("park",142,32))
-    line("s1",node("orchardEntrance",west,7),node("orchard",-83,7))
+    line("shoreEast",node("parkEntrance",120,34),node("park",142,34))
+    line("s1",node("orchardEntrance",west,16),node("westAlley",west,51),node("southEnd",west,79))
+    line("westEnd",node("westLane",-178,16),node("westCourt",-178,51),node("westPark",-178,79))
+    line("wharf",node("marina",-114,16),node("green",-114,51),node("pathEnd",-114,79))
+    line("westLane","marina","orchardEntrance","toDoor")
+    line("westCourt","green","westAlley")
+    line("lake",node("eastWalk",183,12),node("eastLane",183,54),node("eastHomes",120,54),"parkEntrance")
     line("promenade",node("quay",132,-26),"s3")
     for i,p in L.piers do
         link(if i==1 then "moor" else "quay",node(p.id,p.center.x,p.center.z,"pier"),"pier")
     end
-    line("n1",node("bank3",-28,-86),node("bank4",10,-86),node("ufer",18,-86),"n2","n3")
-    for _,rowSpec in {{"first",-123},{"cross",path.street},{"last",-278}} do
+    line(node("oldWest",-178,-86),node("oldWharf",-114,-86),"n1",node("bank3",-28,-86),
+        node("bank4",10,-86),node("ufer",18,-86),"n2","n3",node("oldEast",183,-86))
+    local spine={{1,-178},{14,-114},{2,west},{15,-13},{6,middle},{8,149},{16,183}}
+    for _,rowSpec in {{"first",-111},{"cross",path.street},{"last",-211}} do
         local name,z=table.unpack(rowSpec)
-        local sequence={}
-        local ufer=name=="first"
-        local x12=if ufer then L.shops.hardware.entrance.x else 167
-        local x13=if ufer then 181 else L.shops.clothes.entrance.x
-        for i,x in {-166,west,-5,13,24,middle,113,119,L.shops.market.entrance.x,L.shops.civic.entrance.x,east,x12,x13} do
-            if name=="cross" and (i==3 or i==5 or i==7 or i==9 or i==10 or i>11) then continue end
-            if name=="first" and i==5 then
-                table.insert(sequence,node("bend",18,z))
-                link(sequence[#sequence-1],"bend")
-            elseif name=="last" and i==2 then
-                table.insert(sequence,node("gardenEntrance",-65,z))
-                link(sequence[#sequence-1],"gardenEntrance")
-            end
-            local id=node(name..i,x,z)
-            if #sequence>0 then link(sequence[#sequence],id) end
-            table.insert(sequence,id)
+        local xs={{1,-178},{14,-114},{2,west},{15,-13},{3,5},{4,18},{5,24},{6,middle},{7,113},
+            {9,132},{8,149},{11,east},{12,166},{16,183}}
+        local previous
+        for _,entry in xs do
+            local index,x=table.unpack(entry)
+            local id=node(name..index,x,z)
+            if previous then link(previous,id) end
+            previous=id
         end
     end
-    for _,i in {1,2,4,6,11} do line("first"..i,"cross"..i,"last"..i) end
-    line("first8","cross8",node("plaza",119,L.fountain.center.z),"last8")
-    line("plaza",node("square",L.fountain.center.x-10,L.fountain.center.z))
+    for _,p in spine do
+        local n=p[1]
+        line("first"..n,"cross"..n,"last"..n)
+    end
+    line("oldWest","first1")
+    line("oldWharf","first14")
+    line("oldEast","first16")
     line("n1","first2")
-    line("gardenEntrance",node("grove",-65,-309),node("garden",-40,-309))
-    line("last1",node("slope",-166,-309),node("pineGarden",-133,-309))
     line("n2","first6")
     line("n3","first11")
-    line("ufer","bend")
+    line("ufer","first4")
+    line("last6",node("plaza",68,-218),node("square",68,-226))
+    line("plaza",node("museumLane",57,-218),node("hillCourt",57,-260),node("upperGrove",69,-260))
+    line("tramView",node("viewLane",58,39),node("limeWalk",58,59),node("turnGarden",69,59))
+    local function terrace(prefix,pairs)
+        local last
+        for _,spec in pairs do
+            local n,x=table.unpack(spec)
+            local id=node(prefix..n,x,-282)
+            if n~=4 then line("last"..n,id) end
+            if last then link(last,id) end
+            last=id
+        end
+    end
+    terrace("hill",{{1,-178},{14,-114},{2,west},{15,-13},{4,18}})
+    terrace("hill",{{8,149},{16,183}})
     for id,road in {market="first9",hardware="first12",grocery="first3",
-        toys="last3",clothes="last13",civic="last10"} do
+        toys="last3",clothes="last12",civic="last9"} do
         local shop=L.shops[id]
         local x=shop.entrance.x
         local door=node(id.."Door",x,shop.entrance.z,"entrance")
@@ -281,6 +468,37 @@ function L.graph(path)
         local bend=node(name.."Approach",if i==6 then 120 else x,if i==6 then endZ else nodes[road].z,"walk")
         line(road,bend,step)
         link(step,node(name,x,z,"stop"),"platform")
+    end
+    -- Короткие ответвления к ступеням жилых домов разрезают улицу в
+    -- фактической точке примыкания. Они не ведут через декоративную дверь.
+    link("hill8",node("eastTerrace",117,-282))
+    line("hill4",node("vineyard",18,-306),node("hillPark",31,-306))
+    line("eastTerrace",node("northCourt",117,-306),node("crest",105.5,-306))
+    link("court",node("hofLane",22,51))
+    link("hofLane",node("westHof",0,51))
+    local function junction(x,z,id)
+        for key,p in nodes do
+            if math.abs(p.x-x)<0.001 and p.z==z then return key end
+        end
+        for i,edge in edges do
+            local a,b=nodes[edge[1]],nodes[edge[2]]
+            if a.z==z and b.z==z and (a.x-x)*(b.x-x)<0 then
+                table.remove(edges,i)
+                node(id,x,z)
+                link(a.id,id)
+                link(id,b.id)
+                return id
+            end
+        end
+        error("Нет примыкания "..id)
+    end
+    for _,h in L.houses do
+        local x,z=h.center.x,h.center.z
+        local lineZ=if z< -270 then -282 elseif z< -170 then -211 elseif z< -80 then -111
+            elseif z<50 then 16 elseif x>110 then 54 else 51
+        local foot=h.entrance.z+3.3*math.cos(h.yaw)
+        local at=junction(x,lineZ,h.id.."Street")
+        link(at,node(h.id.."Path",x,foot,"porch"),"frontWalk")
     end
     return {nodes=nodes,edges=edges}
 end
@@ -315,14 +533,18 @@ function L.pavement(path)
         local top=track.center.z+track.size.z/2
         local back=track.center.z-track.size.z/2
         local x,w=track.center.x,track.size.x/2
-        cut(x-w,x+w,back,path.street-4.45,1,"reserved")
-        cut(x-w,x+w,path.street+4.45,top,1,"reserved")
+        cut(x-w,x+w,back,path.street-path.gate.halfRoad,1,"reserved")
+        cut(x-w,x+w,path.street+path.gate.halfRoad,top,1,"reserved")
     end
-    cut(-46,177,path.street-4.45,path.street+4.45,1,"CrossingRoad")
+    cut(L.road.left,L.road.right,path.street-path.gate.halfRoad,path.street+path.gate.halfRoad,1,"CrossingRoad")
     cut(16.5,28,-4.5,12.5,1,"Pavement")
     for _,edge in map.edges do
         if edge.kind=="indoor" or edge.kind=="platform" then continue end
         local a,b=map.nodes[edge[1]],map.nodes[edge[2]]
+        if edge.kind=="frontWalk" then
+            cut(a.x-3.9,a.x+3.9,math.min(a.z,b.z),math.max(a.z,b.z),1,"DoorPath")
+            continue
+        end
         local radius=if edge.kind=="bridge" then 5 else 4
         cut(math.min(a.x,b.x)-radius,math.max(a.x,b.x)+radius,
             math.min(a.z,b.z)-radius,math.max(a.z,b.z)+radius,1,"Pavement")

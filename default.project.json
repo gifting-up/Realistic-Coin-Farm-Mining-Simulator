@@ -36,6 +36,9 @@
       "Transit": {
         "$path": "src/Transit.luau"
       },
+      "Streetscape": {
+        "$path": "src/Streetscape.luau"
+      },
       "World": {
         "$path": "src/World.luau"
       },

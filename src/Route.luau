@@ -1,6 +1,6 @@
 --!strict
 -- Две прямые и две полуокружности. Путь задан в единицах конструктора, габариты — в stud.
-local Route={radius=22, straight=222, head=-21, dwell=30, travel=24, gauge=2.46}
+local Route={radius=22, straight=183, head=-21, dwell=30, travel=24, gauge=2.46}
 Route.half=Route.straight+math.pi*Route.radius
 Route.length=2*Route.half
 Route.sleep=6
@@ -11,14 +11,14 @@ Route.lift=-1.5
 Route.originX,Route.originZ=19.45,76.35
 Route.spacing=512
 Route.water=-4
-Route.street=-212
+Route.street=-172
 Route.crossZ=(Route.street-Route.originZ)/Route.scale
 Route.center=8+Route.radius
 Route.townScale=1.8
 Route.bridges={-52,68,155}
 -- Ось кольца отодвинута от ворот на 0,65 stud. Масштаб города прежний.
 Route.track={west=Route.originX+8*Route.scale,east=Route.originX+(8+2*Route.radius)*Route.scale,
-    railTop=Route.lift+1.43*Route.scale,bed=8.24,refuge=7.55,inside=4.75}
+    railTop=Route.lift+1.43*Route.scale,bed=8.24,refuge=7.55,inside=6.9}
 Route.car={
     width=7.9,length=23.2,height=8.32,door=5.5,doorTop=7.42,deck=0.23,
     bogie=6.9,wheelRadius=0.65,wheelPitch=0.81,base=Route.track.railTop+1.55,
@@ -30,10 +30,9 @@ Route.stop={width=7.4,length=car.length,gap=car.width/2+0.52+3.7,level=car.base+
 Route.gate={halfRoad=4.45,offset=car.width/2+3.1,span=8.53}
 Route.camera={height=car.height+6.6,behind=(car.length/2+7.6)/Route.scale,inside=5.37}
 Route.distances={} :: {number}
--- Оставляем перроны у прежних тротуаров, начало обеих дуг отодвинуто
--- на 9,9 stud. Так хвост длинного кузова покидает перрон до поворота.
--- На Hof все ступени между берегом (−32) и проходом у гаража (−4,5).
-local stationZ={-18.25,-141.51327,-295.02654,-294.9,-141.38673,12.12654}
+-- Северная дуга компактного кольца. От Garten и Zentrum до касательной
+-- остаётся 30,75 stud. На Hof лестницы не выходят за берег и ось ворот.
+local stationZ={-18.25,-129.5,-229.5,-229.5,-129.5,12.12654}
 for i,z in stationZ do
     local along=Route.head+(Route.originZ-z)/Route.scale
     Route.distances[i]=if i<=3 then along else Route.half+Route.straight-along

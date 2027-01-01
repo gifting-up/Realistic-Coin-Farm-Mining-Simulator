@@ -29,7 +29,7 @@ try {
     business:()=>base+modules("BusinessRules","StoreService")+"local R=BusinessRules\n"+test("business"),
     server:()=>base+modules("StoreService")+inject(test("server"),"SERVER",sources.Server),
     radio:()=>inject(test("radio"),"RADIO",modules("Radio")),
-    world:()=>objects+base+inject(test("world"),"WORLD",modules("CityLayout","Effects","District","Transit","World")),
+    world:()=>objects+base+inject(test("world"),"WORLD",modules("CityLayout","Effects","District","Transit","Streetscape","World")),
     view:()=>{
       let v=test("view");
       v=inject(v,"HOME",geometry+modules("Route",...shared.slice(0,-1)));
@@ -39,7 +39,7 @@ try {
       return modules("StoreCatalog","Farm")+inject(v,"CLIENT","local function bootClient()\n"+sources.FarmOS+"\nend bootClient()");
     },
   };
-  for (const name of ["workshop","transport","transit","city","scene","house"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","World","Residents")+test(name);
+  for (const name of ["workshop","transport","transit","city","scene","house","planning","structures"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","Streetscape","World","Residents")+test(name);
   run.residents=()=>objects+geometry+base+modules("CityLayout","Residents")+test("residents");
   const names=process.argv.length>2 ? process.argv.slice(2) : Object.keys(run);
   let count=0;

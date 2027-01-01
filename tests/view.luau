@@ -47,7 +47,11 @@ local Instance={new=function(class,parent)
             return self[name.."Changed"]
         end}
     setmetatable(obj,{__newindex=function(t,k,value)
-        if k=="Color" or k=="BackgroundColor3" or k=="TextColor3" then assert(value~=nil,(t.Name or class).."."..k) end
+        if k=="Color" or k=="BackgroundColor3" or k=="TextColor3" then
+            assert(type(value)=="table",(t.Name or class).."."..k.." must be a colour")
+        elseif k=="Material" then
+            assert(type(value)=="string",(t.Name or class).."."..k.." must be an enum item")
+        end
         rawset(t,k,value)
     end})
     table.insert(items,obj)

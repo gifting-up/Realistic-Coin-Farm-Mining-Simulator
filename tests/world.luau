@@ -110,7 +110,7 @@ assert(terrain.WaterWaveSize==0.2 and terrain.WaterWaveSpeed==10 and terrain.Wat
 assert(#find("Name","Tram")==1 and #find("Name","Launch")==1 and #find("Name","Wheel")==8)
 assert(#find("Name","PassengerSeat")==8 and #find("Name","Pantograph")==4)
 assert(#find("Name","Sleeper")==math.ceil(Route.length/1.25) and #find("Name","Rail")==math.ceil(Route.length/2)*2)
-assert(#find("Name","CatenaryMast")>=60 and #find("Name","ContactWire")==math.ceil(Route.length/8.5)*4)
+assert(#find("Name","CatenaryMast")>=55 and #find("Name","ContactWire")==math.ceil(Route.length/8.5)*4)
 for _,post in find("Name","CatenaryMast") do assert(math.abs(post.CFrame.Position.Z-Route.street)>2.7*Route.scale) end
 assert(#find("Name","Platform")==6 and #find("Name","Barrier")==4)
 assert(#find("Name","BrickHouse")>6 and one("Name","Abbey") and one("Name","ClockTower"))
@@ -161,7 +161,7 @@ for i,name in {"Tram","Launch","Tender","Cutter","Rowboat","RiverBus","Tug"} do
     assert((actual.Position-expected.Position).Magnitude<0.001,name)
     for k=1,9 do assert(math.abs(actual.r[k]-expected.r[k])<0.001) end
 end
-assert(s==2 and t==30 and math.abs(b.Position.X-212.65)<0.001 and math.abs(b.Position.Z+141.51327)<0.001)
+assert(s==2 and t==30 and math.abs(b.Position.X-212.65)<0.001 and math.abs(b.Position.Z+129.5)<0.001)
 assert((tick(83.99,0).Position-b.Position).Magnitude<0.001)
 assert((tick(324,0).Position-a.Position).Magnitude<0.001)
 assert(Route.tram(30.1)-Route.tram(30)<Route.tram(42.1)-Route.tram(42))
@@ -222,7 +222,7 @@ quality(true)
 assert(not find("Name","WhiteSmoke")[1].Enabled and terrain.WaterReflectance<0.2)
 quality(false)
 assert(find("Name","WhiteSmoke")[1].Enabled and terrain.WaterReflectance==0.8)
-assert(Route.length*Route.scale>920 and Route.lift+1.34*Route.scale-Route.water>4.5)
+assert(Route.length*Route.scale>800 and Route.length*Route.scale<840 and Route.lift+1.34*Route.scale-Route.water>4.5)
 for n=0,480 do
     local cab=Route.poseAt(30+n/20,"T1")+v(180,0,0)
     for _,object in fixed do assert(clear(cab,object),object.Name.." / "..n) end
@@ -256,6 +256,13 @@ for _,pier in CityLayout.piers do
 end
 for _,x in Route.bridges do table.insert(fixedWater,hull(CFrame.new(x,0,-56),10,48)) end
 for _,x in {Route.track.west,Route.track.east} do table.insert(fixedWater,hull(CFrame.new(x,0,-56),9.2,48)) end
+-- В том числе оба ряда свай каждого причала, все мостовые балки и быки путей.
+for _,p in CityLayout.waterWorks(Route) do
+    table.insert(fixedWater,hull(CFrame.new(p.center.x,p.y,p.center.z),p.size.x,p.size.z))
+end
+for _,p in CityLayout.exits do
+    table.insert(fixedWater,hull(CFrame.new(p.x,-2,p.bank-p.side*7.2),p.width,14.4))
+end
 local craftNames={"Launch","Tender","Cutter","Rowboat","RiverBus","Tug"}
 assert(#Route.fleet==6 and Route.water==CityLayout.river.surface)
 for i,id in craftNames do

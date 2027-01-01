@@ -22,9 +22,9 @@ local cast={
 }
 local stores={"grocery","toys","clothes","hardware"}
 local walks={
-    {"first2","first3","groceryWalk","groceryDoor","grocery"},
-    {"last2","last3","toysWalk","toysDoor","toys"},
-    {"last10","last11","last12","last13","clothesWalk","clothesDoor","clothes"},
+    {"first2","first15","first3","groceryWalk","groceryDoor","grocery"},
+    {"last2","last15","last3","toysWalk","toysDoor","toys"},
+    {"last9","last8","last11","last12","clothesWalk","clothesDoor","clothes"},
     {"first11","first12","hardwareWalk","hardwareDoor","hardware"},
 }
 

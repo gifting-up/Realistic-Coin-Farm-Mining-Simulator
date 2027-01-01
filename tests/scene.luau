@@ -56,13 +56,13 @@ for i=1,60 do
     tick(i,0)
     people(i,root.Position,low)
     room.transportStep(avatar,i,"walk",false)
-    if i%10==0 then root.Position=v(-5,3,-161) else root.Position=v(19,3,4) end
+    if i%10==0 then root.Position=v(5,3,-132) else root.Position=v(19,3,4) end
 end
 assert(#items==populated)
 assert(room.atTerminal(avatar,"grocery") and not room.atTerminal(avatar,"hardware"))
-root.Position=v(-5,3,-171)
+root.Position=v(5,3,-142)
 assert(not room.atTerminal(avatar,"grocery"))
-root.Position=v(Route.spacing-5,3,-161)
+root.Position=v(Route.spacing+5,3,-132)
 assert(not room.atTerminal(avatar,"grocery"))
 root.Position=v(-5,-4,-56)
 assert(room.swimming(avatar) and not room.outside(avatar))

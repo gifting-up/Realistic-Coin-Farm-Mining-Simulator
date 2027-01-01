@@ -110,12 +110,21 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local x,z,side=path.landing(i)
         local cfg=path.stop
         local y=cfg.level
-        local deck=part(x,y/2,z,cfg.width,y,cfg.length,steel,Enum.Material.Concrete)
+        local deck=part(x,(y-0.02)/2,z,cfg.width,y+0.02,cfg.length,steel,Enum.Material.Concrete)
         deck.Name="Promenade"
         for _,k in {-1,1} do
             for n=1,3 do
                 local h=y*(1-n/4)
-                part(x,h/2,z+k*(cfg.length/2+(n-0.5)*cfg.stair),cfg.width,h,cfg.stair,steel,Enum.Material.Concrete).Name="StationStair"
+                part(x,(h-0.02)/2,z+k*(cfg.length/2+(n-0.5)*cfg.stair),cfg.width,h+0.02,cfg.stair,steel,Enum.Material.Concrete).Name="StationStair"
+            end
+        end
+        for _,k in {-1,1} do
+            for _,sideX in {-1,1} do
+                local run,rise=cfg.stair*3,y*0.75
+                local beam=decorative(part(x+sideX*cfg.width/2,rise/2,z+k*(cfg.length/2+run/2),
+                    0.17,0.36,math.sqrt(run*run+rise*rise),steel,metal))
+                beam.Name="PlatformStringer"
+                beam.Orientation=Vector3.new(k*math.deg(math.atan(rise/run)),0,0)
             end
         end
         -- Визуальные элементы Transit используют ту же систему координат перрона.
@@ -132,7 +141,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         lamp(awning,rgb(238,232,215),14,0.42)
         local info=part(x,y+8.45,z-6.55,6.1,1.56,0.2,dark,metal)
         info.Name="Timetable"
-        part(x,y+9.77,z-6.55,0.09,1.1,0.1,steel,metal)
+        for _,sideX in {-1,1} do
+            part(x+sideX*2.56,y+9.775,z-6.55,0.12,1.09,0.15,steel,metal).Name="BoardHanger"
+        end
         local function promptAt(source,id,dx,dz)
             local point=offset+Vector3.new(x+side*dx,y+2.5,z+dz)
             local attachment=Instance.new("Attachment")
@@ -297,7 +308,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     part(0,0,13,31,0.06,1,steel,metal).Name="Threshold"
     local apartment=Home.new(model,offset,interact,locale,power)
     for _,x in {-7,7} do
-        part(x,12.58,-4,0.11,1.32,0.11,steel,metal)
+        part(x,12.71,-4,0.11,1.58,0.11,steel,metal).Name="GarageLampDrop"
         local lampBar=decorative(part(x,11.86,-4,3.6,0.12,0.68,rgb(218,227,235),neon))
         lampBar.Name="WorkshopLight"
         lamp(lampBar,rgb(229,240,255),13.5,0.48)
@@ -309,7 +320,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         -- Рельсы под потолком и разметка мастерской
         part(0,13,(i-2)*8,31,0.35,0.32,steel,metal)
         part(0,12.795,(i-2)*8,24,0.06,0.12,c,neon)
-        part((i-2)*6,0.1,-5.7,6,0.02,0.09,c)
+        part((i-2)*6,0.04,-4.06,6,0.02,0.09,c)
     end
     for _,x in {-8,8} do
         part(x,13.4,0,1,0.2,19,steel)

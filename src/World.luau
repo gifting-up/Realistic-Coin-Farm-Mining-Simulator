@@ -1,5 +1,6 @@
 -- Персональная панорама. Только один район и один комплект транспорта на клиент.
 local CityLayout=require(script.Parent:WaitForChild("CityLayout"))
+local Streetscape=require(script.Parent:WaitForChild("Streetscape"))
 local World={}
 local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
 local rgb=Color3.fromRGB
@@ -76,7 +77,7 @@ local function mountains(origin,terrain)
             end
         end
     end
-    terrain:WriteVoxels(Region3.new(origin+v(-176,-4,-508),origin+v(176,116,-380)),4,mats,fill)
+    terrain:WriteVoxels(Region3.new(origin+v(-176,-4,-448),origin+v(176,116,-320)),4,mats,fill)
 end
 -- Сборочные образцы в витринах TechShop. Мелкие детали отключаются вместе с дальними окнами.
 local function techDisplay(city,origin,detailGroup)
@@ -114,6 +115,8 @@ local function techDisplay(city,origin,detailGroup)
     box("GPU",at-0.51,4.13,1.9,2.07,0.34,1.51,inside,metal)
     box("CardEdge",at-0.51,4.32,1.91,2.14,0.06,1.62,board)
     box("Power",at-0.76,3.27,1.83,2.03,0.92,1.87,silver,metal)
+    box("PSUTray",at-0.76,2.77,1.83,2.12,0.08,1.94,graphite,metal)
+    box("FanRail",at+1.76,5.39,2.2,0.08,1.11,0.15,graphite,metal)
     fan(at+1.23,5.39,2.2,0.51)
     for i=0,1 do
         box("DIMM",at+0.02+i*0.35,5.38,1.36,0.15,1.33,0.61,if i==0 then dark else inside,metal)
@@ -170,20 +173,18 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
     for _,side in {-1,1} do
         part("Shore",cf(194*side,-4,-56),6,9,49,stone,Enum.Material.Rock)
         for n=1,18 do
-            local hill=part("Hills",cf(side*(222+4*math.cos(n)),-4,n*28-402),51,77+27*math.sin(n*1.7),54,rgb(65,118,98),Enum.Material.Grass)
+            local hill=part("Hills",cf(side*(222+4*math.cos(n)),-4,n*25-350),51,77+27*math.sin(n*1.7),54,rgb(65,118,98),Enum.Material.Grass)
             hill.Shape=Enum.PartType.Ball
         end
     end
     for n=-5,5 do
-        part("Hills",cf(n*39,-2,137+4*math.cos(n)),58,69+21*math.cos(n*4),59,rgb(71,122,103),Enum.Material.Grass).Shape=Enum.PartType.Ball
+        part("Hills",cf(n*39,-2,121+4*math.cos(n)),58,69+21*math.cos(n*4),59,rgb(71,122,103),Enum.Material.Grass).Shape=Enum.PartType.Ball
     end
     mountains(origin,terrain)
     local windows={}
     local distant=Instance.new("Model")
     distant.Name="GardenDistrict"
     distant.Parent=city
-    local paints={rgb(222,181,134),rgb(180,113,88),rgb(209,193,166),rgb(187,157,126)}
-    local roofs={rgb(139,60,48),rgb(86,109,119),rgb(160,95,65),rgb(97,76,77),rgb(52,112,112)}
     local details={}
     local function detailGroup(x,z)
         local extra=Instance.new("Model")
@@ -193,41 +194,10 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
         return extra
     end
     techDisplay(city,origin,detailGroup)
+    local architecture=Streetscape.new(city,origin,make,windows,navy)
     local function house(site,j)
-        local w,h,d=site.size.x,site.size.y,site.size.z
         local x,z=site.center.x,site.center.z
-        local base=cf(x,0,z)*rot(0,site.yaw,0)
-        local extra=detailGroup(x,z)
-        local function trim(name,pose,sx,sy,sz,c,m)
-            return make(extra,name,base*pose+origin,sx,sy,sz,c,m)
-        end
-        local paint,roof=paints[1+j%4],roofs[1+j%5]
-        part("BrickHouse",base*cf(0,h/2,0),w,h,d,paint,brick)
-        local rise=3.7+(j%3)*0.34
-        local slope=math.atan(rise/(w/2))
-        local len=math.sqrt(rise^2+(w/2)^2)
-        for _,side in {-1,1} do
-            part("Gable",base*cf(side*w/4,h+rise/2,0)*rot(0,-side*pi/2,0),d,rise,w/2,paint,brick,"WedgePart")
-            local basis=cf(0,h+rise,0)*rot(0,0,-side*slope)
-            local span=len+0.52
-            part("TileRoof",base*basis*cf(side*span/2,0.12,0),span,0.24,d+1,roof,brick)
-            for n=1,3 do
-                trim("TileCourse",basis*cf(side*span*n/3.2,0.294,0),0.17,0.11,d+1.02,roof,Enum.Material.Slate)
-            end
-        end
-        part("RidgeCap",base*cf(0,h+rise+0.15,0),0.48,0.46,d+1.06,roof,Enum.Material.Slate)
-        for level=1,math.round(h/10.8)-1 do
-            local y=5.4+level*10.8
-            for _,side in {-1,1} do
-                local win=part("Window",base*cf(side*2.85,y,d/2+0.063),3.12,4.52,0.136,navy)
-                if (level+side+j)%3~=0 then table.insert(windows,win) end
-                trim("Mullion",cf(side*2.85,y,d/2+0.182),0.17,4.54,0.102,cream)
-                trim("WindowBox",cf(side*2.85,y-2.45,d/2+0.19),3.48,0.38,0.5,cream)
-            end
-        end
-        part("Door",base*cf(0,4.2,d/2+0.08),5.14,8.4,0.18,dark)
-        local sconce=part("Sconce",base*cf(3.83,6.51,d/2+0.27),0.71,1.08,0.62,navy)
-        table.insert(windows,sconce)
+        local sconce,base,ridge=architecture.house(site,j)
         if j%3==0 then
             local glow=Instance.new("PointLight")
             glow.Color=gold
@@ -236,8 +206,8 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
             glow.Parent=sconce
             table.insert(details,{lamp=glow,x=x,z=z})
         end
-        local top=h+rise+2.25
-        part("Chimney",base*cf(-2.87,top-2.75,0),1.58,5.5,1.56,paint,brick)
+        local top=ridge+2.25
+        part("Chimney",base*cf(-2.87,top-2.75,0),1.58,5.5,1.56,cream,brick)
         part("FlueCap",base*cf(-2.87,top,0),1.84,0.31,1.82,dark)
         local vent=part("SmokeOrigin",base*cf(-2.87,top+0.26,0),0.58,0.18,0.58,cream)
         vent.Transparency=1
@@ -257,45 +227,16 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
         table.insert(details,{smoke=smoke,x=x,z=z})
     end
     for j,site in CityLayout.houses do house(site,j) end
-    -- Корни и коллизии на сервере. Здесь — крона и детали около камеры.
-    for _,t in CityLayout.trees do
-        local x,y,z=CityLayout.trunk(t)
-        local base=cf(x,y,z)*rot(0,t.angle,0)
-        local extra=detailGroup(x,z)
-        local hue=t.seed%27
-        local color=if t.kind=="fir" then rgb(40,102+hue,88)
-            elseif t.kind=="birch" then rgb(109,139+hue,72) else rgb(64,114+hue,68)
-        local radius=t.height*0.83
-        local function leaf(pose,w,h,d,near)
-            local owner=if near then extra else city
-            local c=if near then color:Lerp(gold,0.09) else color
-            local p=make(owner,"Crown_"..t.kind,base*pose+origin,w,h,d,c,Enum.Material.Grass)
-            p.Shape=Enum.PartType.Ball
-        end
-        if t.kind=="fir" then
-            for i=0,3 do
-                local scale=radius*(1-i*0.18)
-                leaf(cf(0,-1.8+i*1.94,0),scale,3.8,scale*0.94,i==1)
-            end
-        else
-            local white=t.kind=="birch"
-            leaf(cf(0,1.25,0),radius*0.76,if white then 6.7 else 5.3,radius*0.77)
-            for n=0,2 do
-                local arm=rot(0,2*n*math.pi/3,0)*cf(1,-0.23+n*0.46,0)
-                local limb=arm*rot(0,0,-0.91)
-                make(extra,"Bough",base*limb+origin,0.3,3.24,0.31,if white then cream else dark,Enum.Material.Wood)
-                local height=if white then 4.9 else 4.28
-                leaf(arm*cf(1.05,if white then -0.62 else 0.9,0),if white then 2.45 else 4.31,height,3.27,true)
-            end
-        end
-    end
+    for _,t in CityLayout.trees do architecture.tree(t) end
     k=path.townScale
-    shift=v(-17.2,-0.56*k,-19.2)
+    shift=v(-17.2,-0.56*k,-15.6)
     local function landmark(name,site)
         local size=site.size
         make(city,name,cf(site.center.x,size.y/2,site.center.z)+origin,size.x,size.y,size.z,cream,brick)
     end
     landmark("Abbey",CityLayout.abbey)
+    architecture.landmark(CityLayout.abbey,false)
+    architecture.landmark(CityLayout.tower,true)
     part("Arch",cf(-6.9,2.87,-42.41),2.95,4.62,0.2,dark)
     part("RoseWindow",cf(-6.9,7.1,-42.42)*rot(0,pi/2,0),0.26,3,3,navy).Shape=Enum.PartType.Cylinder
     for n=1,3 do part("Rosette",cf(-6.9,7.1,-42.23)*rot(0,0,n*pi/3),0.11,3,0.1,cream) end
@@ -309,7 +250,7 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
     for _,side in {-1,1} do
         part("ClockRoof",cf(14+1.35*side,20.23,-46)*rot(0,-side*pi/2,0),5.36,5.42,2.7,teal,Enum.Material.Slate,"WedgePart")
     end
-    local dial=cf(14,14.2,-43.62)
+    local dial=cf(14,14.2,-43.635)
     for _,layer in {{0,4.14,dark},{0.1,3.78,cream}} do
         part("Dial",dial*cf(0,0,layer[1])*rot(0,pi/2,0),0.15,layer[2],layer[2],layer[3],Enum.Material.SmoothPlastic).Shape=Enum.PartType.Cylinder
     end
@@ -368,6 +309,8 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
                 win.Material=if night then neon else Enum.Material.SmoothPlastic
             end
         end
+        local camera=workspace.CurrentCamera
+        architecture.step(camera and camera.CFrame.Position,economy)
         detailFrame+=1
         if detailFrame%6==0 then updateDetails(10) end
         local function hand(angle,y,z)

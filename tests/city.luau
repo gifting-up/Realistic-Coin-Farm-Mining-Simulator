@@ -105,7 +105,7 @@ for _,p in L.exits do
 end
 for i,t in L.trees do
     local x,y,z=L.trunk(t)
-    assert(near((x-t.x)^2+(y-t.base)^2+(z-t.z)^2,t.height^2))
+    assert(near((x-t.x)^2+(y-t.base)^2+(z-t.z)^2,t.trunk^2))
     assert(not L.intersects(L.gate,t.x,t.z,x,z,1))
 end
 
@@ -136,7 +136,7 @@ local function part(x,y,z,w,h,d,c,mat,kind)
     local b=Instance.new(kind or "Part",model)
     b.Position=origin+v(x,y,z)
     b.Size=v(w,h,d)
-    b.Color,b.Material=c,mat
+    b.Color,b.Material=c,mat or Enum.Material.SmoothPlastic
     return b
 end
 local function label(b)
@@ -174,7 +174,11 @@ for id,site in L.shops do
         if p.Parent~=model or p.CanCollide==false or not p.Size then continue end
         local at=p.Position-origin
         if at.Y+p.Size.Y/2<=0.4 or at.Y-p.Size.Y/2>=8.28 then continue end
-        local obstacle=rect(p.Name,at.X,at.Z,p.Size.X,p.Size.Z)
+        local span=p.Size.X
+        if p.Name=="Trunk" then
+            span=p.Size.Y+math.abs(math.cos(math.rad(p.Orientation.Z)))*p.Size.X
+        end
+        local obstacle=rect(p.Name,at.X,at.Z,span,p.Size.Z)
         assert(not L.intersects(obstacle,site.entrance.x,site.entrance.z+2,site.center.x,site.center.z,1.5),
             site.id.." / "..p.Name)
         assert(not L.intersects(obstacle,site.cashier.x,site.cashier.z,site.cashier.x,site.cashier.z,1.25),
@@ -212,7 +216,11 @@ for _,p in items do
     if not p.Position or not p.Size or p.CanCollide==false or p.Parent~=model then continue end
     local at=p.Position-origin
     if at.Y+p.Size.Y/2<=1.55 or at.Y-p.Size.Y/2>=6.8 then continue end
-    local obstacle=rect(p.Name,at.X,at.Z,p.Size.X,p.Size.Z)
+    local span=p.Size.X
+    if p.Name=="Trunk" then
+        span=p.Size.Y+math.abs(math.cos(math.rad(p.Orientation.Z)))*p.Size.X
+    end
+    local obstacle=rect(p.Name,at.X,at.Z,span,p.Size.Z)
     for _,edge in graph.edges do
         local a,b=graph.nodes[edge[1]],graph.nodes[edge[2]]
         assert(not L.intersects(obstacle,a.x,a.z,b.x,b.z,1.5),a.id.." / "..b.id.." / "..p.Name)
@@ -220,7 +228,7 @@ for _,p in items do
 end
 
 -- Серверное ядро и клиентский фасад по одному адресу, мелкая техника и кроны по дистанции.
-local mountain={WriteVoxels=function(_,region) assert(region[2].Z<=-380) end}
+local mountain={WriteVoxels=function(_,region) assert(region[2].Z<=-320) end}
 local market=L.shops.market
 workspace.CurrentCamera.CFrame=CFrame.new(origin+v(market.center.x,5,market.center.z+6))
 local tick,quality=World.new(origin+v(0,0.05,3),Route,Transit,{},mountain)
@@ -248,7 +256,20 @@ assert(one("Name","ExhibitBoard").Parent==live)
 quality(false)
 workspace.CurrentCamera.CFrame=CFrame.new(origin)
 for i=1,180 do tick(i/10,0) end
-assert(small.Parent==nil and #items==frameCount)
+assert(small.Parent==nil)
 workspace.CurrentCamera.CFrame=CFrame.new(origin+v(market.center.x,5,market.center.z+6))
 for i=181,360 do tick(i/10,0) end
-assert(small.Parent.Parent==live and #items==frameCount)
+assert(small.Parent.Parent==live)
+-- Ближняя архитектура выдаётся порциями по мере движения. После прогрева
+-- переиспользуем тот же набор на одинаковом маршруте без роста за каждый круг.
+local function repeatTrip()
+    for _,pos in {origin,origin+v(market.center.x,5,market.center.z+6)} do
+        workspace.CurrentCamera.CFrame=CFrame.new(pos)
+        for i=1,90 do tick(i/10,0) end
+    end
+end
+repeatTrip()
+local peak=#items
+repeatTrip()
+assert(#items==peak and peak-frameCount<1100)
+print("Reused detail pool",peak-frameCount)

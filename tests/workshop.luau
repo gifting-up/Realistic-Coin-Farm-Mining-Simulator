@@ -360,7 +360,8 @@ for i,deck in find("Name","Promenade") do
         for j=1,3 do
             local stair=find("Name","StationStair")[(i-1)*6+(if k<0 then 0 else 3)+j]
             assert(math.abs(stair.Position.Z-z-k*(cfg.length/2+(j-0.5)*cfg.stair))<0.001)
-            assert(stair.Size.X>=6 and stair.Size.Y==cfg.level*(1-j/4) and stair.Size.Y/2==stair.Position.Y)
+            assert(stair.Size.X>=6 and math.abs(stair.Position.Y+stair.Size.Y/2-cfg.level*(1-j/4))<1e-4
+                and math.abs(stair.Position.Y-stair.Size.Y/2+0.02)<1e-4)
         end
     end
 end
@@ -389,7 +390,8 @@ for _,b in items do
         and b.Name~="Promenade" and b.Name~="StationStair" then
         local y=b.Position.Y
         if y+b.Size.Y/2>1.8 and y-b.Size.Y/2<5.4 then
-            area(b.Position.X,b.Position.Z,b.Size.X+2,b.Size.Z+2,true)
+            local width=if b.Name=="Trunk" then b.Size.Y+math.abs(math.cos(math.rad(b.Orientation.Z)))*b.Size.X else b.Size.X
+            area(b.Position.X,b.Position.Z,width+2,b.Size.Z+2,true)
         end
     end
 end
@@ -403,13 +405,14 @@ while cursor<=#queue do
         local nextCell=at+delta
         local x=nextCell%400-200
         local z=math.floor(nextCell/400)-394
-        if x>=-188 and x<=188 and z>=-375 and z<=99 and not blocked[nextCell] and not visited[nextCell] then
+        if x>=-188 and x<=188 and z>=CityLayout.bounds.back and z<=CityLayout.bounds.front and not blocked[nextCell] and not visited[nextCell] then
             visited[nextCell]=true
             table.insert(queue,nextCell)
         end
     end
 end
-assert(visited[cell(18,4)] and visited[cell(135,-161)] and visited[cell(139,-313)])
+assert(visited[cell(18,4)])
+for _,shop in CityLayout.shops do assert(visited[cell(shop.center.x,shop.center.z)],shop.id) end
 for _,x in Route.bridges do assert(visited[cell(x,-56)]) end
 for i,stop in Route.stations do
     room.arrive(player,i)
