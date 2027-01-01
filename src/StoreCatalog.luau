@@ -1,9 +1,9 @@
 -- Каталог Цюриза. Цены пробные, в тех же долях рубеля, что и Farm.cash.
 local Catalog = {}
-Catalog.enabled = table.freeze({shops=true, home=true, navigation=true, residents=true, errand=true})
+Catalog.enabled = table.freeze({shops=true, home=true, residents=true, errand=true})
 Catalog.stores = {grocery={"apple","juice","pastry"}, clothes={"jacket","suit","cap"},
     hardware={"wood","tile","paint"}, toys={"tram","tug","robot"}}
-Catalog.zones = {wardrobe="clothes", finishes="hardware", shelf="toys", lighting="lights",
+Catalog.zones = {wardrobe="clothes", shelf="toys",
     fridgeStore="grocery", cooking="grocery", tableFood="grocery"}
 Catalog.items = {}
 local function item(store,id,ru,en,price,model,zone)
@@ -16,22 +16,20 @@ item("grocery","pastry","Замороженная слойка","Frozen pastry",
 item("clothes","jacket","Куртка","Jacket",8,"Jacket","wardrobe")
 item("clothes","suit","Рабочий комплект","Workwear",12,"Overalls","wardrobe")
 item("clothes","cap","Кепка","Cap",4,"Cap","wardrobe")
-item("hardware","wood","Тёплый дуб","Warm oak",6,"Oak","finishes")
-item("hardware","tile","Каменная плитка","Stone tile",8,"Tile","finishes")
-item("hardware","paint","Шалфейная краска","Sage paint",5,"Paint","finishes")
+item("hardware","wood","Тёплый дуб","Warm oak",6,"Oak","hardware")
+item("hardware","tile","Каменная плитка","Stone tile",8,"Tile","hardware")
+item("hardware","paint","Шалфейная краска","Sage paint",5,"Paint","hardware")
 item("toys","tram","Трамвай T1","T1 tram",6,"MiniTram","shelf")
 item("toys","tug","Буксир","Tugboat",5,"MiniTug","shelf")
 item("toys","robot","Робот","Robot",7,"MiniRobot","shelf")
 Catalog.cookTime=30
-Catalog.modes={"work","evening","night"}
-Catalog.manual={hall=true,bedroom=true,kitchen=true,bath=true}
 function Catalog.zone(id)
     return Catalog.enabled.shops and Catalog.stores[id]~=nil or Catalog.enabled.home and Catalog.zones[id]~=nil
 end
 
 function Catalog.new()
     return {version=1,sequence=0,inventory={},food={apple="",juice="",pastry=""},readyAt=0,
-        outfit="default",finish="default",light="manual",
+        outfit="default",finish="default",
         shelf={{id="",turn=0},{id="",turn=0},{id="",turn=0}},
         trialUsed=false,trialActive=false,quest="off",paused=false,questItem=""}
 end
@@ -79,7 +77,6 @@ function Catalog.load(raw)
         local id=raw[key]
         if c.inventory[id] and Catalog.items[id].kind==kind then c[key]=id end
     end
-    if table.find(Catalog.modes,raw.light) then c.light=raw.light end
     c.trialUsed=raw.trialUsed==true
     c.trialActive=c.trialUsed and raw.trialActive==true and c.inventory.apple==1
     if raw.quest=="done" or raw.quest=="visit" then c.quest=raw.quest

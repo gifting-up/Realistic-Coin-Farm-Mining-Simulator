@@ -34,7 +34,7 @@ try {
       let v=test("view");
       v=inject(v,"HOME",geometry+modules("Route",...shared.slice(0,-1)));
       v=inject(v,"ROOM",modules("Room"));
-      v=inject(v,"SHOP",modules("TechShop","Residents","CityGuide","CityUI"));
+      v=inject(v,"SHOP",modules("TechShop","Residents","MenuTour","CityUI"));
       v=inject(v,"RADIO",modules("Radio"));
       return modules("StoreCatalog","Farm")+inject(v,"CLIENT","local function bootClient()\n"+sources.FarmOS+"\nend bootClient()");
     },

@@ -113,6 +113,7 @@ end
 local backdrop=Instance.new("ScreenGui")
 backdrop.Name="FarmWallpaper"
 backdrop.DisplayOrder=4
+backdrop.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 backdrop.ResetOnSpawn=false
 backdrop.ScreenInsets=Enum.ScreenInsets.None
 backdrop.ClipToDeviceSafeArea=false
@@ -225,25 +226,16 @@ local hint=text(gui,105,6,0,42,13,white)
 hint.Size=UDim2.new(1,-115,0,42)
 outline(hint)
 
--- Настоящая 3D-сцена видна между четырьмя непрозрачными полями.
--- Видеопамять не расходуется на вторую копию мастерской.
+-- Фон и безопасные края нужны только окнам FarmOS.
 local matte=solid(backdrop,0,0,0,0,ink)
 matte.Name="ProgramBackdrop"
 matte.Size=UDim2.fromScale(1,1)
-local mask=box(backdrop,"Frame",0,0,0,0,nil)
-mask.Name="PauseBackdrop"
-mask.Size=UDim2.fromScale(1,1)
-local edges={}
 local borders={}
 for i=1,4 do
-    edges[i]=solid(mask,0,0,0,0,ink)
     borders[i]=solid(backdrop,0,0,0,0,ink)
     borders[i].Name="SafeEdge"..i
     borders[i].ZIndex=3
 end
-local preview=box(gui,"Frame",0,0,0,0,nil)
-preview.Name="WorkshopPreview"
-preview.AnchorPoint=Vector2.new(0.5,0.5)
 local function frameAround(list,x,y,w,h,W,H)
     local function rect(i,l,t,a,b)
         list[i].Position=UDim2.fromOffset(l,t)
@@ -254,24 +246,16 @@ local function frameAround(list,x,y,w,h,W,H)
     rect(3,0,y,x,h)
     rect(4,x+w,y,W-x-w,h)
 end
-local function frameCamera(w,h,cx,cy,width,height)
-    local W,H=backdrop.AbsoluteSize.X,backdrop.AbsoluteSize.Y
-    local x=gui.AbsolutePosition.X-backdrop.AbsolutePosition.X
-    local y=gui.AbsolutePosition.Y-backdrop.AbsolutePosition.Y
-    frameAround(borders,x,y,w,h,W,H)
-    frameAround(edges,x+cx-width/2,y+cy-height/2,width,height,W,H)
-    if not spawnPosition or not mask.Visible or W<=0 or H<=0 or height<=1 then return end
-    local camera=workspace.CurrentCamera
-    if not camera then return end
-    -- Сдвигаем композицию в центр открытой части экрана даже после поворота телефона.
-    local lens=math.clamp(0.39*H/height,0.38,1.3)
-    local direction=Vector3.new((2*(x+cx)-W)*lens/H,(H-2*(y+cy))*lens/H,-1)
-    local angle=CFrame.lookAt(Vector3.zero,direction)
-    camera.FieldOfView=math.deg(2*math.atan(lens))
-    camera.CFrame=CFrame.lookAt(spawnPosition+Vector3.new(2.4,7.15,-5.7),
-        spawnPosition+Vector3.new(-4,4.7,-12.1))*angle:Inverse()
+local tour
+do
+    local fade=solid(backdrop,0,0,0,0,rgb(12,21,32))
+    fade.Name="SceneTransition"
+    fade.Size=UDim2.fromScale(1,1)
+    tour=require(shared:WaitForChild("MenuTour")).new(require(shared:WaitForChild("Route")),fade)
 end
-local menu=solid(gui,0,0,0,0,ink)
+local menu=solid(backdrop,0,0,0,0,ink)
+menu.BackgroundTransparency=0.16
+menu.ZIndex=2
 menu.Name="SideMenu"
 menu.AnchorPoint=Vector2.new(0,0)
 local menuList=scroll(menu,280,300)
@@ -288,6 +272,8 @@ local newGame=text(menuList,18,126,244,44,15,white,tile)
 local settings=text(menuList,18,175,244,44,15,white,tile)
 local guide=text(menuList,18,224,244,44,15,white,tile)
 local description=text(menuList,18,73,244,95,14,white)
+local evening=text(menuList,18,273,244,48,13,white,tile)
+evening.Name="Evening"
 local save=text(menuList,18,273,244,22,11,muted)
 local function options(parent,x,y,w)
     local list={}
@@ -307,13 +293,18 @@ confirmReset.Name="ConfirmNewGame"
 local function renderMenu()
     local main=menuTab=="home"
     local canUse=data~=nil
+    evening.Visible=main and screen=="pause" and evening.Text~=""
+    save.Position=UDim2.fromOffset(18,if evening.Visible then 326 else 273)
     wordmark.Text=if data and data.light then '<font color="#ab3835">REALISTIC</font> <font color="#00714f">COIN</font> <font color="#145ba1">FARM</font>'
         else '<font color="#ff8879">REALISTIC</font> <font color="#68f4b7">COIN</font> <font color="#72c8ff">FARM</font>'
-    play.Visible=main and canUse
+    play.Visible=main
+    play.Interactable=canUse
     play.Text=tr("Продолжить","Continue")
-    newGame.Visible=main and canUse
+    newGame.Visible=main
+    newGame.Interactable=canUse
     newGame.Text=tr("Новая игра","New game")
-    settings.Visible=main and canUse
+    settings.Visible=main
+    settings.Interactable=canUse
     settings.Text=tr("Настройки","Settings")
     guide.Text=if main then tr("Как играть","How to play") elseif menuTab=="reset" then tr("Отмена","Cancel") else tr("Назад","Back")
     confirmReset.Visible=menuTab=="reset" and resetToken~=nil
@@ -324,8 +315,8 @@ local function renderMenu()
     description.Visible=menuTab=="help" or menuTab=="reset"
     description.Text=if menuTab=="reset" then tr("Стереть текущую ферму, покупки и монеты? Останутся один ПК, 40 Рб и твои настройки. Отменить сброс нельзя.",
         "Erase this farm, its purchases and coins? You will start with one PC and 40 Rb. Settings stay. This cannot be undone.")
-        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в Aurum R6.\n4. Закажи стол и ПК в TechShop. Распакуй коробки на стеллаже.\n5. За спиной — дверь домой и синий терминал трамвая T1.",
-        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Aurum R6.\n4. Order a desk and PC in TechShop. Unpack boxes on the shelf.\n5. Turn around for the apartment door and the blue T1 terminal.")
+        else tr("1. Подойди к монитору и открой FarmOS.\n2. В «Управлении» запусти добычу.\n3. Продай ISK в Aurum R6.\n4. Закажи стол и ПК в TechShop. Распакуй коробки на стеллаже.\n5. Выйди через ворота. Остановка Hof слева.",
+        "1. Open FarmOS at the monitor.\n2. Start mining in Controls.\n3. Sell ISK in Aurum R6.\n4. Order a desk and PC in TechShop. Unpack boxes on the shelf.\n5. Leave through the garage gate. Hof stop is on your left.")
 end
 
 local desktop=box(gui,"Frame",0,0,0,0,nil)
@@ -668,28 +659,25 @@ local function fitOverlay()
     hud.Visible=screen=="walk" or onDesktop
     wall.Visible=onDesktop
     matte.Visible=type(screen)=="number" and app~=0
-    mask.Visible=screen=="menu" or screen=="pause"
-    preview.Visible=mask.Visible
     for _,edge in borders do edge.Visible=type(screen)=="number" end
 end
 local function resize()
     fitOverlay()
     local size=gui.AbsoluteSize
     local w,h=math.max(size.X,240),math.max(size.Y,170)
-    local stacked=w<480 and h>=420
-    local mw=if stacked then w else math.min(324,math.max(210,w*0.46),w)
-    local mh=if stacked then math.min(345,h*0.66) else h
-    local f=math.min(mw/280,math.clamp(mh/300,0.84,1.1))
-    menu.Size=UDim2.fromOffset(mw,mh)
-    menu.Position=UDim2.fromOffset(0,if stacked then h-mh else 0)
+    local W,H=math.max(1,backdrop.AbsoluteSize.X),math.max(1,backdrop.AbsoluteSize.Y)
+    local x=math.max(0,gui.AbsolutePosition.X-backdrop.AbsolutePosition.X)
+    local y=math.max(0,gui.AbsolutePosition.Y-backdrop.AbsolutePosition.Y)
+    frameAround(borders,x,y,w,h,W,H)
+    local mw=math.min(W,math.max(260,0.32*W))
+    local menuHeight=if screen=="pause" and evening.Visible then 354 else 300
+    local f=math.max(0.65,math.min((mw-x)/280,math.clamp(h/menuHeight,0.9,1.35)))
+    menu.Size=UDim2.fromOffset(mw,H)
     menuScale.Scale=f
-    menuList.Size=UDim2.fromOffset(280,math.min(300,mh/f))
-    menuList.Position=UDim2.fromOffset((mw-280*f)/2,math.max(0,(mh-300*f)/2))
-    local pw,ph=if stacked then w else w-mw,if stacked then h-mh else h
-    local width=math.floor(math.min(pw*0.955,ph*1.65))
-    preview.Size=UDim2.fromOffset(width,width/1.76)
-    preview.Position=UDim2.fromOffset(w-pw/2,ph/2)
-    frameCamera(w,h,w-pw/2,ph/2,width,width/1.76)
+    menuList.CanvasSize=UDim2.fromOffset(0,menuHeight)
+    menuList.Size=UDim2.fromOffset(280,math.min(menuHeight,h/f))
+    menuList.Position=UDim2.fromOffset(x+(mw-x-280*f)/2,y+math.max(0,(h-menuHeight*f)/2))
+    tour.resize(mw,W,H)
     local count=if screen==2 then 4 else 9
     -- На коротком экране оставляем место справа под баланс и прокручиваем ярлыки.
     local columns=math.min(math.ceil(count/math.max(1,math.floor((h-42)/55))),math.max(1,math.floor((w-173)/72)))
@@ -735,16 +723,17 @@ end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(resize)
 backdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-local priorView,priorFov
+local priorView,priorFov,priorFocus
 local function pauseCamera(paused)
     local current=workspace.CurrentCamera
     if not current then return end
     if paused then
-        if not priorView then priorView,priorFov=current.CFrame,current.FieldOfView end
+        if not priorView then priorView,priorFov,priorFocus=current.CFrame,current.FieldOfView,current.Focus end
         current.CameraType=Enum.CameraType.Scriptable
     elseif priorView then
         current.CFrame=priorView
         current.FieldOfView=priorFov
+        if priorFocus then current.Focus=priorFocus end
         priorView=nil
         current.CameraType=Enum.CameraType.Custom
     end
@@ -753,7 +742,11 @@ end
 -- Последняя проверка после штатного модуля камеры. Ограничиваем луч от персонажа,
 -- чтобы при вращении не заглядывать через пол, стены или потолок.
 player.CameraMaxZoomDistance=10.5
-game:GetService("RunService"):BindToRenderStep("WorkshopBounds",Enum.RenderPriority.Camera.Value+1,function()
+game:GetService("RunService"):BindToRenderStep("WorkshopBounds",Enum.RenderPriority.Camera.Value+1,function(dt)
+    if (screen=="menu" or screen=="pause") and spawnPosition then
+        tour.step(dt or 0,workspace.CurrentCamera,spawnPosition)
+        return
+    end
     if screen~="walk" or not spawnPosition then return end
     local current=workspace.CurrentCamera
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -1104,24 +1097,15 @@ end
 local cityUI=require(shared:WaitForChild("CityUI")).new({
     player=player,gui=gui,event=event,farm=Farm,tr=tr,text=text,box=box,scroll=scroll,
     ink=ink,tile=tile,mint=mint,sky=sky,white=white,
-    overlay=function(open,walking)
-        overlay.Enabled=not open
-        prompts.Enabled=walking
-        guiService.TouchControlsEnabled=walking
-        desktop.Visible=not open and type(screen)=="number"
-    end
+    evening=evening,
 },require(shared:WaitForChild("Route")),require(shared:WaitForChild("CityLayout")),
-    require(shared:WaitForChild("StoreCatalog")),require(shared:WaitForChild("Residents")),require(shared:WaitForChild("CityGuide")))
+    require(shared:WaitForChild("StoreCatalog")),require(shared:WaitForChild("Residents")))
 local function civicDesk()
     local route=require(shared:WaitForChild("Route"))
     local left,right=table.unpack(panes[9])
     local city,report=section(left),section(right)
     local station=text(left,10,42,384,44,17,white)
     local line=text(left,10,89,384,48,14,sky)
-    local zone=text(left,10,142,384,56,15,ink,mint)
-    zone.Name="CivicMap"
-    zone.Visible=cityUI.enabled
-    zone.Activated:Connect(cityUI.open)
     local range=text(right,10,42,384,36,16,mint)
     local totals=text(right,10,81,384,65,15,white)
     local trips=text(right,10,149,384,52,14,coral)
@@ -1134,7 +1118,6 @@ local function civicDesk()
         station.Text="T1    "..route.stations[if waitTime>0 then at else nextStop].."    ·    "..
             (if waitTime>0 then tr("отправление","departs") else tr("прибытие","arrives")).."   "..math.ceil(eta)..tr(" с"," s")
         line.Text=table.concat(route.stations,"   →   ")
-        zone.Text=tr("Карта Цюриза  ·  Выбрать маршрут","Map of Tsyuriz  ·  Plan a route")
         report.Text=tr("Отчёт за ночь","Overnight report")
         local r=data.report
         range.Text=if r then clock(r.start).."   →   "..clock((r.start+r.minutes)%1440) else tr("Пока нет данных","No data yet")
@@ -1169,6 +1152,12 @@ update=function()
         resize()
     end
     renderMenu()
+    if atMenu and spawnPosition then
+        resize()
+        tour.step(0,workspace.CurrentCamera,spawnPosition)
+    else
+        tour.stop()
+    end
     if not data then save.Text=tr("Загрузка…","Loading…"); return end
     applyTheme()
     chooseBackground(data.paper)
@@ -1448,7 +1437,7 @@ local function createPanorama()
             if ok then tick,quality=result,setQuality else warn("Tsyuriz",result) end
         end
         seconds=cityTime()
-        if tick then tick(seconds,data.clockShift) end
+        if tick then tick(seconds,data.clockShift,if screen=="menu" or screen=="pause" then tour.time() else nil) end
         bedLeft=left or 0
         if screen=="ride" and previous=="walk" then chase=false end
         previous=screen
@@ -1482,7 +1471,7 @@ local function createPanorama()
         timeLabel.Visible=type(screen)=="number" and app==0
         if type(screen)=="number" then return end
         local cab,stop,waitTime
-        if tick then cab,stop,waitTime=tick(seconds,data.clockShift) end
+        if tick then cab,stop,waitTime=tick(seconds,data.clockShift,if screen=="menu" or screen=="pause" then tour.time() else nil) end
         local camera=workspace.CurrentCamera
         if not camera then return end
         if screen=="ride" then
@@ -1547,9 +1536,9 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
     resetToken=token
     if token then menuTab="reset" elseif menuTab=="reset" then menuTab="home" end
     if changed then body.CanvasPosition=Vector2.zero end
+    cityUI.sync(data,screen,spawn,receipt,wet)
     update()
     if changed then resize() end
-    cityUI.sync(data,screen,spawn,receipt,wet)
 end)
 update()
 local loadingSince=os.clock()

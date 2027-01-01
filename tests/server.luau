@@ -44,7 +44,7 @@ local room={new=function(slot,interact,unpackItem,farm)
     shelves[slot]=unpackItem
     return {transportStep=function(p,t) p.transit=t end, swimming=function(p) return p.wet==true end,
         rescue=function(p) p.rescued=true; p.wet=false; return true end,zone=function(p) return p.station end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
-        near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="quay" or id=="alarm" or id=="sleep" or p.zone==id) end,
+        near=function(p,id) return not p.far and (id=="door" or id=="alarm" or id=="sleep" or p.zone==id) end,
         step=function() end,audible=function() end,
         toggle=function(p) p.toggled=true end,
         rest=function(p,state) p.sleeping=state end,
@@ -378,8 +378,11 @@ assert(owner.data.due==snapshot.due and owner.data.cash==snapshot.cash and owner
 stations[3](owner,"board")
 assert(owner.screen=="walk")
 owner.data.seconds=1
+owner.station=nil
 stations[3](owner,"quay")
-assert(owner.station==1)
+stations[3](owner,"ride")
+assert(owner.screen=="walk" and not owner.station)
+owner.station=1
 stations[3](owner,"board")
 assert(owner.screen=="ride" and owner.root.Anchored)
 heartbeat.fire(2)
@@ -417,7 +420,8 @@ heartbeat.fire(1)
 cmd(owner,"close")
 assert(owner.screen=="walk" and idle.seconds<owner.data.seconds and idle.seconds+1440>owner.data.seconds)
 assert(idle.stock==owner.data.stock and idle.due==owner.data.due and idle.rent==owner.data.rent)
-stations[3](owner,"ride")
+owner.station,owner.data.seconds=1,1
+stations[3](owner,"board")
 assert(owner.screen=="ride" and owner.root.Anchored)
 cmd(owner,"close")
 clock+=2
@@ -530,7 +534,8 @@ do
     buyer.Character.WaitForChild=function(_,key) return if key=="Humanoid" then human else buyer.root end
     buyer.LoadCharacterAsync=function(self) reloaded+=1; self.CharacterAdded.fire(self.Character) end
     buyer.CharacterAdded.fire(buyer.Character)
-    stations[3](buyer,"ride")
+    buyer.station,buyer.data.seconds=1,1
+    stations[3](buyer,"board")
     assert(buyer.screen=="ride" and buyer.root.Anchored)
     died()
     assert(reloaded==1 and waited==3 and buyer.screen=="walk" and not buyer.root.Anchored and not buyer.seated)
@@ -551,6 +556,17 @@ assert(db["51"].owner=="" and db["53"].owner=="")
 -- На каждой остановке пробуем чужую платформу, езду, паузу в пути и высадку.
 local guest=joinTest(71)
 cmd(guest,"begin")
+local errand={storeId="pause",itemId="evening",action="quest",requestId=1,count=1}
+cmd(guest,"city",errand)
+assert(guest.data.city.quest=="off")
+cmd(guest,"pause")
+local before=copy(guest.data)
+cmd(guest,"city",errand)
+cmd(guest,"city",errand)
+heartbeat.fire(41)
+assert(guest.screen=="pause" and guest.data.city.quest=="visit" and not guest.data.city.paused)
+for _,key in {"seconds","cash","due","rent","stock","held"} do assert(guest.data[key]==before[key],key) end
+cmd(guest,"resume")
 heartbeat.fire(1)
 local period=Route.dwell+Route.travel
 for i,name in Route.stations do

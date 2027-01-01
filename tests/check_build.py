@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 manifest = json.loads(Path("default.project.json").read_text())["tree"]
 xml = ET.parse("CoinFarm.rbxlx")
 expected = {
-    "ReplicatedStorage": set("CityGuide CityLayout CityUI Effects Farm Radio Residents Route StoreCatalog TechShop Transit World".split()),
+    "ReplicatedStorage": set("MenuTour CityLayout CityUI Effects Farm Radio Residents Route StoreCatalog TechShop Transit World".split()),
     "ServerScriptService": set("BusinessRules District Home Room Server StoreService TransportCollision WorkshopTech".split()),
     "StarterPlayer/StarterPlayerScripts": {"FarmOS"},
 }

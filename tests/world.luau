@@ -139,6 +139,19 @@ local count=#items
 local a,station,waitTime=tick(0,0)
 assert(station==1 and waitTime==30 and math.abs(a.Position.X-212.65)<0.001 and math.abs(a.Position.Z+18.25)<1e-4)
 local before=one("Name","MinuteHand").CFrame.Position
+do
+    local frozen=lighting.ClockTime
+    local boat=one("Name","Launch")
+    local initial=boat.CFrame.Position
+    for _,demo in {36,40,44} do
+        local tram=tick(0,0,demo)
+        assert((tram.Position-(Route.poseAt(demo,"T1").Position+v(180,0,0))).Magnitude<0.001)
+        assert((boat.CFrame.Position-initial).Magnitude>1)
+        initial=boat.CFrame.Position
+        assert(lighting.ClockTime==frozen and (one("Name","MinuteHand").CFrame.Position-before).Magnitude<0.001)
+    end
+    assert((tick(0,0).Position-a.Position).Magnitude<0.001)
+end
 local _,_,left=tick(29.5,0)
 assert(left==0.5 and (before-one("Name","MinuteHand").CFrame.Position).Magnitude>1)
 local b,s,t=tick(54,0)

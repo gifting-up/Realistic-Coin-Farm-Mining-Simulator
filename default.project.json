@@ -54,8 +54,8 @@
       "Residents": {
         "$path": "src/Residents.luau"
       },
-      "CityGuide": {
-        "$path": "src/CityGuide.luau"
+      "MenuTour": {
+        "$path": "src/MenuTour.luau"
       },
       "CityUI": {
         "$path": "src/CityUI.luau"

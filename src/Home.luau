@@ -272,33 +272,14 @@ function Home.new(parent,origin,action,locale)
             b.CFrame=cf(origin+v(x,math.min(y,10)+radius*math.sin(a),4))*rot(0,0,a)
         end
     end
-    room=home
-    local kiosk=part("TramPass",10,4.3,11.82,2.6,3,0.56,rgb(34,99,170),metal)
-    label(kiosk,"T1")
-    trigger(kiosk,"quay",6,0.65)
-    local direct=part("Express",6.4,4.3,11.82,2.4,2.1,0.56,teal,metal)
-    label(direct,"T1  ›")
-    trigger(direct,"ride",4.4,0.75)
-    -- Экран состояния остаётся внутри гаража. Скрытый короб проходит над рабочей зоной.
     room=model("WorkshopWall",home)
-    part("CableTrunk",-8.7,9.86,12.34,12,0.24,0.24,coal,metal)
-    part("CableFeed",-8.7,9.21,12.34,0.24,1.06,0.24,coal,metal)
-    part("ScreenFrame",-8.7,6.75,12.31,7.25,4,0.34,slate,metal)
-    local monitors={}
-    for i=1,2 do
-        local panel=part("Telemetry",-8.7,9-1.5*i,12.08,6.82,1.40,0.1,coal)
-        local readout=label(panel,"")
-        readout.Name="FarmReadout"..i
-        readout.Parent.MaxDistance=24
-        monitors[i]=readout
-    end
     part("ServiceBench",-8.7,2.95,11.34,7.5,0.3,2.2,oak,wood)
     for _,x in {-11.43,-5.97} do
         part("ToolCabinet",x,1.49,11.49,1.83,2.62,1.9,slate,metal)
         for j=1,3 do part("DrawerPull",x,j*0.79,10.46,1.31,0.09,0.14,silver,metal) end
     end
     local glow=part("WorkbenchBar",-8.7,4.63,12.02,6.8,0.085,0.32,rgb(246,219,182))
-    local workLight=stripLight(glow,8,0.48,rgb(255,222,192))
+    stripLight(glow,8,0.48,rgb(255,222,192))
     part("CollectibleShelf",-14.43,3.81,-2.86,2.02,0.2,6.72,oak,wood)
     for _,z in {-5.6,-0.21} do
         part("Bracket",-14.56,3.57,z,1.82,0.24,0.18,coal,metal)
@@ -307,14 +288,6 @@ function Home.new(parent,origin,action,locale)
     zone(collection,"shelf","Полка миниатюр","Miniature shelf",5)
     room=home
     light("hall",-1,17,-6,13.575)
-    local controlPanel=part("HousePanel",5.2,4.2,13.62,1.57,1.08,0.22,slate,metal)
-    zone(controlPanel,"lighting","Умный дом","Smart home",4)
-    for i=1,3 do part("SceneKey",4.4+i*0.4,4.2,13.755,0.25,0.49,0.05,if i==1 then teal else ivory) end
-    local surfaces=part("FinishControl",15.4,4,16.78,0.18,1.85,1.96,coal,metal)
-    for i,c in {oak,teal,porcelain} do
-        part("Swatch",15.284,4,15.71+i*0.53,0.045,1.53,0.43,c,if i==1 then wood else tile)
-    end
-    zone(surfaces,"finishes","Отделка","Finishes",4)
     for _,x in {-4,8.8} do part("Partition",x,6.5,28.5,0.4,13,17,ivory) end
     for _,p in {{-13.9,3.2},{-5.45,2.9},{-2.55,3.1},{6.5,4.6},{9.26,0.72},{15.15,0.7}} do
         part("HallPartition",p[1],4.6,20,p[2],9.2,0.45,ivory)
@@ -614,11 +587,6 @@ function Home.new(parent,origin,action,locale)
             end
         end
     end
-    local scenes={
-        work={hall=true,kitchen=true,bench=true},
-        evening={hall=true,kitchen=true,bedroom=true,bath=true},
-        night={hall=true},
-    }
     local function setLight(id,on)
         local lamp=lights[id]
         lamp.Enabled=on
@@ -627,17 +595,6 @@ function Home.new(parent,origin,action,locale)
     end
     local function decorate(city)
         if not city or not StoreCatalog.enabled.home then return end
-        if city.light~=shown.light then
-            shown.light=city.light
-            local scene=scenes[city.light]
-            if scene then
-                for id,lamp in lights do
-                    lamp.Brightness=if city.light=="night" then 0.21 elseif city.light=="evening" then 0.5 else 0.68
-                    setLight(id,scene[id]==true)
-                end
-                workLight.Enabled=scene.bench==true
-            end
-        end
         if city.finish~=shown.finish then
             shown.finish=city.finish
             finishFloor.Material=if city.finish=="tile" then tile else wood
@@ -664,15 +621,11 @@ function Home.new(parent,origin,action,locale)
             prompts[id].ActionText=tr(pair[1],pair[2])
         end
         prompts.toilet.ActionText=tr("Сесть","Sit")
-        prompts.quay.ActionText=tr("К ближайшему T1","Go to next T1 stop")
-        prompts.ride.ActionText=tr("Поездка на T1","Ride T1")
         prompts.alarm.ActionText=tr("Сменить время","Change alarm")
     end
     refresh()
     local function update(data)
-        local previous=shown.light
         decorate(data.city)
-        if previous~=shown.light then refresh() end
         if data.lang~="" and russian~=(data.lang=="ru") then
             russian=data.lang=="ru"
             refresh()
@@ -682,17 +635,8 @@ function Home.new(parent,origin,action,locale)
         prompts.alarm.ObjectText=tr("Подъём  ","Wake at  ")..time
         prompts.sleep.ActionText=tr("Спать до ","Sleep until ")..time
         local running=false
-        for i,monitor in monitors do
-            local pc=data.pcs[i]
-            local text=if pc then string.format("%d °C  •  ",math.round(pc.heat))..(
-                if pc.fault~="" then tr("Ремонт","Service")
-                elseif pc.trip then tr("Перегрев","Overheated")
-                elseif pc.on then (if pc.turbo then tr("Турбо","Turbo") else tr("Эко","Eco"))
-                else tr("Выключен","Offline")) else tr("Нет ПК","No PC")
-            monitor.Text=string.format("PC %02d   /   ",i)..text
-            monitor.TextColor3=if pc and (pc.fault~="" or pc.trip) then rgb(255,154,124)
-                elseif pc and pc.on then rgb(114,231,186) else porcelain
-            if pc and pc.on then running=true end
+        for _,pc in data.pcs do
+            if pc.on then running=true; break end
         end
         prompts.sleep.ObjectText=if running then tr("ПК включён • идут расходы","PC on • costs continue") else ""
     end
@@ -707,9 +651,9 @@ function Home.new(parent,origin,action,locale)
         if id=="street" then return p.Z>=14.15 and p.Z<=19.78 end
         if id=="garage" then return p.Z<12.5 end
         if id=="door" then return p.Z<19.78 end
-        if id=="quay" or id=="ride" or id=="shelf" then return p.Z<12.5 and p.Z> -12.5 and math.abs(p.X)<15.5 end
+        if id=="shelf" then return p.Z<12.5 and p.Z> -12.5 and math.abs(p.X)<15.5 end
         if math.abs(p.X)>15.5 or p.Z>36.7 then return false end
-        if id=="hall" or id=="lighting" or id=="finishes" then return p.Z>=13.5 and p.Z<=19.78 end
+        if id=="hall" then return p.Z>=13.5 and p.Z<=19.78 end
         if p.Z<20.225 then return false end
         if id=="sleep" or id=="alarm" or id=="bedroom" or id=="wardrobe" then return p.X< -4.2 end
         if id=="toilet" or id=="bath" then return p.X>9 end

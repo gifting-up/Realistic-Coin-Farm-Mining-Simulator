@@ -292,7 +292,7 @@ seat.Occupant=nil
 seat.OccupantChanged.fire()
 assert(seat.Disabled and one("Name","toiletPrompt").Enabled)
 for id,pos in {wardrobe=v(-11,3,24),shelf=v(-11,3,-3),fridgeStore=v(5.4,3,31),
-    cooking=v(2.3,3,31),tableFood=v(2,3,24),lighting=v(5,3,16),finishes=v(13,3,17)} do
+    cooking=v(2.3,3,31),tableFood=v(2,3,24)} do
     local p=one("Name",id.."Prompt")
     root.Position=pos
     assert(p.RequiresLineOfSight and p.ClickablePrompt and p.ActionText~="" and room.apartment.near(player,id),id)
@@ -302,7 +302,7 @@ for id,pos in {wardrobe=v(-11,3,24),shelf=v(-11,3,-3),fridgeStore=v(5.4,3,31),
     assert(not room.apartment.near(player,id))
 end
 for id,pos in {wardrobe=v(-17,4,24),shelf=v(-17,3,-3),fridgeStore=v(5,3,38),
-    cooking=v(2,3,37.4),lighting=v(5,3,12),finishes=v(17,4,17),alarm=v(-3,3,35),
+    cooking=v(2,3,37.4),alarm=v(-3,3,35),
     kitchen=v(5.4,3,19),bath=v(8,3,20.5),bedroom=v(-3,3,20.5),hall=v(-6,4,12)} do
     root.Position=pos
     assert(not room.apartment.near(player,id),id)
@@ -319,8 +319,11 @@ city.light,city.finish="night","paint"
 city.food={apple="fridge",juice="fridge",pastry="freezer"}
 city.shelf={{id="tram",turn=0},{id="tug",turn=2},{id="robot",turn=3}}
 room.update(data)
-assert(one("Name","FarmReadout1").Text:find("52 °C") and one("Name","FarmReadout2").Text:find("Нет ПК"))
-assert(pc.on and off.ActionText=="Включить свет" and one("Name","FinishWall").Color[1]==107)
+for _,id in {"FarmReadout1","FarmReadout2","Telemetry","ScreenFrame","CableTrunk","CableFeed","HousePanel","SceneKey",
+    "FinishControl","Swatch","TramPass","Express","quayPrompt","ridePrompt","finishesPrompt","lightingPrompt"} do
+    assert(#find("Name",id)==0,id)
+end
+assert(pc.on and off.ActionText=="Выключить свет" and one("Name","FinishWall").Color[1]==107)
 assert(one("Name","Fruit").Position.Y>3 and one("Name","Puff").Position.Y>7)
 assert(one("Name","MiniTram") and one("Name","MiniTug") and one("Name","MiniRobot"))
 local models=#items
@@ -341,7 +344,7 @@ data.lang="en"
 city.light,city.finish,city.food.pastry="evening","wood","ready"
 room.update(data)
 assert(not ovenLight.Enabled and one("Name","cookingPrompt").ActionText=="Baking")
-assert(off.ActionText=="Lights off" and one("Name","FinishFloor").Material=="WoodPlanks")
+assert(off.ActionText=="Lights on" and one("Name","FinishFloor").Material=="WoodPlanks")
 city.food.pastry="table"
 city.shelf[1]={id="",turn=0}
 room.update(data)

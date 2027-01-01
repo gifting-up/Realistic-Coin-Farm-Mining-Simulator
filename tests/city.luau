@@ -75,34 +75,34 @@ for _,edge in graph.edges do
     end
 end
 assert(bridgeCount==3)
-local count=0
-for id,a in graph.targets do
-    count+=1
-    assert(#natural(id)>0,id)
-    for goal in graph.targets do
-        local path,d=graph.route(a.x,a.z,goal)
-        assert(d<math.huge and #path>0 and path[#path].id==goal,id.." → "..goal)
-        for i=2,#path do assert(table.find(natural(path[i-1].id),path[i].id)) end
-        if id==goal then assert(d==0) end
+-- Проверяем связность настоящих проходов без игрового навигатора.
+local seen={home=true}
+local queue={"home"}
+local i=1
+while i<=#queue do
+    for _,id in natural(queue[i]) do
+        if not seen[id] then seen[id]=true; table.insert(queue,id) end
     end
+    i+=1
 end
-assert(count==15)
-local fromGate,distance=graph.route(22,4,"Hof")
+for id in graph.nodes do assert(seen[id],id) end
+local distance=0
+local last=graph.nodes.home
+for _,id in {"entry","HofApproach","HofStep","Hof"} do
+    local nextNode=graph.nodes[id]
+    assert(table.find(natural(last.id),id) and nextNode.x<28)
+    distance+=math.sqrt((nextNode.x-last.x)^2+(nextNode.z-last.z)^2)
+    last=nextNode
+end
 assert(distance>0 and distance<40)
-for _,p in fromGate do assert(p.x<28) end
 for i,name in Route.stations do
     local x,z,side=Route.landing(i)
-    local goal=graph.targets[name]
+    local goal=graph.nodes[name]
     assert(near(goal.z,z) and near(goal.x,x-side*1.25))
 end
 for _,p in L.exits do
-    local path,d=graph.route(p.x,p.z,"home")
-    assert(#path>0 and d<math.huge)
     assert(L.nearestExit(p.x,p.bank)==p)
 end
-assert(#graph.route(0,-56,"home")==0,"из воды не должно быть пути по воздуху")
-assert(#graph.route(Route.bridges[2],-56,"grocery")>0)
-assert(#graph.route(Route.bridges[2],-56,"home")>0)
 for i,t in L.trees do
     local x,y,z=L.trunk(t)
     assert(near((x-t.x)^2+(y-t.base)^2+(z-t.z)^2,t.height^2))

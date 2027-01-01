@@ -182,27 +182,21 @@ function L.trunk(t)
     return t.x-r*math.cos(t.angle),t.base+t.height*math.cos(t.lean),t.z+r*math.sin(t.angle)
 end
 
-local function length(a,b)
-    return math.sqrt((b.x-a.x)^2+(b.z-a.z)^2)
-end
 -- Улицы, мосты и съезды используют одну сеть. Станции добавляются после расчёта Route.
 function L.graph(path)
-    local nodes,edges,targets,adj={},{},{},{}
-    local function node(id,x,z,kind,target)
+    local nodes,edges={},{}
+    local function node(id,x,z,kind)
         local p={id=id,x=x,z=z,kind=kind or "walk"}
-        nodes[id],adj[id]=p,{}
-        if target then targets[id]=p end
+        nodes[id]=p
         return id
     end
     local function link(a,b,kind)
-        local dist=length(nodes[a],nodes[b])
         if not kind then
             local x1,x2=nodes[a].x,nodes[b].x
             local left,right=path.track.west,path.track.east
             if (x1-left)*(x2-left)<0 or (x1-right)*(x2-right)<0 then kind="crossing" end
         end
         table.insert(edges,{a,b,kind=kind or "walk"})
-        adj[a][b],adj[b][a]=dist,dist
     end
     local function line(...)
         local ids={...}
@@ -215,7 +209,7 @@ function L.graph(path)
     line(node("westEnd",-158,-26),node("moor",-107,-26),"s1",
         node("bank1",-28,-26),node("yard",-22,-26),node("bank2",10,-26),node("side",18,-26))
     line("yard",node("door",-22,17),node("corner",-22,43),node("court",22,43),node("south",22,12),
-        node("home",22,4,"home",true),node("entry",22,-3))
+        node("home",22,4,"home"),node("entry",22,-3))
     line("side",node("hofWalk",18,-3),"entry")
     line("s2",node("island",middle,12),node("tramView",middle,L.lookouts[2].z-5))
     line("westEnd",node("riverView",L.lookouts[1].x,L.lookouts[1].z-4))
@@ -226,7 +220,7 @@ function L.graph(path)
     line("s1",node("orchardEntrance",west,7),node("orchard",-83,7))
     line("promenade",node("quay",132,-26),"s3")
     for i,p in L.piers do
-        link(if i==1 then "moor" else "quay",node(p.id,p.center.x,p.center.z,"pier",true),"pier")
+        link(if i==1 then "moor" else "quay",node(p.id,p.center.x,p.center.z,"pier"),"pier")
     end
     line("n1",node("bank3",-28,-86),node("bank4",10,-86),node("ufer",18,-86),"n2","n3")
     for _,rowSpec in {{"first",-123},{"cross",path.street},{"last",-278}} do
@@ -265,7 +259,7 @@ function L.graph(path)
         local door=node(id.."Door",x,shop.entrance.z,"entrance")
         link(road,node(id.."Walk",x,shop.sidewalk.z))
         link(id.."Walk",door)
-        link(door,node(id,x,shop.center.z,"shop",true),"indoor")
+        link(door,node(id,x,shop.center.z,"shop"),"indoor")
     end
     for i,name in path.stations do
         local x,z,side=path.landing(i)
@@ -275,91 +269,9 @@ function L.graph(path)
         local road=({"entry","first5","last5","last7","first7","eastSide"})[i]
         local bend=node(name.."Approach",if i==6 then 120 else x,if i==6 then endZ else nodes[road].z,"walk")
         line(road,bend,step)
-        link(step,node(name,x,z,"stop",true),"platform")
+        link(step,node(name,x,z,"stop"),"platform")
     end
-    local obstacles={L.home,L.abbey,L.tower,L.fountain}
-    for _,h in L.houses do table.insert(obstacles,h) end
-    local function visible(a,b)
-        local r=L.river
-        if math.max(a.z,b.z)>r.back and math.min(a.z,b.z)<r.front then
-            -- Допустим подход вдоль настила, но не через воду или боковую ограду.
-            local connected=false
-            for _,x in path.bridges do
-                if math.abs(a.x-x)<5 and math.abs(b.x-x)<5 then connected=true end
-            end
-            for _,pier in L.piers do
-                local x=pier.center.x
-                if math.min(a.z,b.z)>=pier.center.z-pier.size.z/2
-                    and math.abs(a.x-x)<pier.size.x/2 and math.abs(b.x-x)<pier.size.x/2 then connected=true end
-            end
-            if not connected then return false end
-        end
-        for _,h in obstacles do
-            if L.intersects(h,a.x,a.z,b.x,b.z,0) then return false end
-        end
-        for _,h in L.shops do
-            if L.intersects(h,a.x,a.z,b.x,b.z,0) then
-                if math.abs(a.x-h.center.x)>h.size.x/2 or math.abs(a.z-h.center.z)>h.size.z/2 then return false end
-                if math.abs(b.x-h.center.x)>h.size.x/2 or math.abs(b.z-h.center.z)>h.size.z/2 then return false end
-            end
-        end
-        return true
-    end
-    -- Один обратный поиск на выбранную цель. При движении меняется только подход к сети.
-    local cache={}
-    local function search(goal)
-        if cache[goal] then return cache[goal] end
-        local costs,nextHop,pending={[goal]=0},{},{[goal]=true}
-        while next(pending) do
-            local current
-            for id in pending do
-                if not current or costs[id]<costs[current] then current=id end
-            end
-            pending[current]=nil
-            for id,dist in adj[current] do
-                local cost=costs[current]+dist
-                if not costs[id] or costs[id]>cost then
-                    costs[id],nextHop[id],pending[id]=cost,current,true
-                end
-            end
-        end
-        cache[goal]={cost=costs,hop=nextHop}
-        return cache[goal]
-    end
-    local function route(x,z,goal)
-        if not nodes[goal] then return {},math.huge end
-        local start=point(x,z)
-        if L.intersects(L.home,x,z,x,z,0) then start=nodes[if z<13 then "home" else "door"] end
-        local lookup=search(goal)
-        local best,via,distance,approach=nil,nil,math.huge,math.huge
-        for _,edge in edges do
-            local a,b=nodes[edge[1]],nodes[edge[2]]
-            local dx,dz=b.x-a.x,b.z-a.z
-            local t=math.clamp(((start.x-a.x)*dx+(start.z-a.z)*dz)/math.max(0.001,dx*dx+dz*dz),0,1)
-            local p=point(a.x+t*dx,a.z+t*dz)
-            local d=length(start,p)
-            if d>approach+0.001 or not visible(start,p) then continue end
-            for _,e in {a,b} do
-                local cost=d+length(p,e)+lookup.cost[e.id]
-                if d<approach-0.001 or cost<distance then
-                    best,via,distance,approach=e,p,cost,d
-                end
-            end
-        end
-        if not best then return {},math.huge end
-        local out={}
-        if start.id and start~=best then table.insert(out,start) end
-        if approach>2 and length(via,best)>1 then
-            via.id,via.kind="approach","walk"
-            table.insert(out,via)
-        end
-        while best do
-            table.insert(out,best)
-            best=nodes[lookup.hop[best.id]]
-        end
-        return out,distance+length(point(x,z),start)
-    end
-    return {nodes=nodes,targets=targets,edges=edges,route=route}
+    return {nodes=nodes,edges=edges}
 end
 
 -- Разность прямоугольников. Уже вымощенные пересечения, настил и вода не дублируются.

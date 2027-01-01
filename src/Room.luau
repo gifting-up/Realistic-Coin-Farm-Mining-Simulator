@@ -407,7 +407,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     part(0,3.9,-12,32,0.22,1,white)
     for x=-15,15,5 do part(x,7.3,-12.2,0.25,7,0.42,dark) end
     strip(0,11,-11.92,30)
-    local updateEquipment=WorkshopTech.workshop(model,offset,farm)
+    local updateEquipment=WorkshopTech.workshop(model,offset)
     local stations={}
     local models={}
     local function install(i)

@@ -135,14 +135,6 @@ local function join(p)
                 local hours={7,10,14,19,23,3}
                 a.data.alarm=hours[(table.find(hours,a.data.alarm) or 0)%#hours+1]
                 a.room.update(a.data)
-            elseif station=="quay" then
-                -- Направляем на ближайшую по расписанию остановку.
-                local _,stop,waitTime=Route.tram(a.data.seconds+a.elapsed)
-                a.visit=if waitTime>=5 then stop else stop%#Route.stations+1
-                a.room.arrive(p,a.visit)
-            elseif station=="ride" then
-                a.screen="ride"
-                freeze(p,a)
             elseif station=="sleep" then
                 a.skip=(a.data.alarm*60-Route.minutes(a.data.seconds,a.data.clockShift))%1440
                 if a.skip==0 then a.skip=1440 end
@@ -154,7 +146,6 @@ local function join(p)
                 a.screen=station
                 freeze(p,a)
             else
-                if StoreCatalog.manual[station] then a.data.city.light="manual" end
                 apartment.toggle(p,station)
                 return
             end
@@ -222,9 +213,9 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
     if action=="city" then
         if type(index)~="table" or not StoreCatalog.integer(index.requestId,2^52) then return end
         local code="distance"
-        if not a.active then code="paused"
-        elseif a.screen=="walk" and index.action=="quest" then
-            code=StoreService.apply(a.data,"walk",index)
+        if a.screen=="pause" and index.action=="quest" then
+            code=StoreService.apply(a.data,"pause",index)
+        elseif not a.active then code="paused"
         elseif StoreCatalog.zone(a.screen) then
             if atZone(p,a,a.screen) then
                 code=StoreService.apply(a.data,a.screen,index)

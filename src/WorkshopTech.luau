@@ -93,7 +93,7 @@ function Tech.chassis(c,detail,x,z,spec)
     Tech.print(panel,back,string.upper(spec.model),cream)
 end
 
-function Tech.workshop(parent,origin,farm)
+function Tech.workshop(parent,origin)
     local scene=Instance.new("Model")
     scene.Name="ServiceEquipment"
     local function part(name,x,y,z,w,h,d,color,mat)
@@ -108,62 +108,38 @@ function Tech.workshop(parent,origin,farm)
         p.Parent=scene
         return p
     end
-    -- Сетевое оборудование принадлежит мастерской и не даёт дополнительного дохода.
-    part("RouterShelf",-0.65,5.019,-11.285,4.26,0.125,1.369,frame)
-    part("AlpenetRouter",-0.65,5.396,-11.33,3.996,0.629,1.044,black)
-    for j=-1,1 do part("Antenna",-0.65+j*1.471,6.386,-11.64,0.099,1.54,0.102,black) end
+    -- Глухая левая стена заканчивается на X = −15,5. Задняя стена застеклена.
+    part("RouterPlate",-15.44,6.17,-9.25,0.12,1.35,4.52,alloy)
+    for _,dy in {-0.51,0.51} do
+        for _,dz in {-2.11,2.11} do
+            part("MountScrew",-15.35,6.17+dy,-9.25+dz,0.06,0.105,0.105,black)
+        end
+    end
+    part("AlpenetRouter",-15.04,6.17,-9.25,0.68,0.92,4,black)
+    for j=-1,1 do part("Antenna",-15.19,7.36,-9.25+j*1.47,0.10,1.54,0.10,black) end
     local indicators={}
     for i=1,8 do
-        local x=-2.676+0.45*i
-        part("RJ45",x,5.351,-10.785,0.372,0.338,0.059,blue)
-        part("PortInset",x,5.351,-10.742,0.304,0.253,0.045,black)
-        indicators[i]=part("LinkLED",x,5.602,-10.762,0.104,0.053,0.069,frame,Enum.Material.Neon)
+        local z=-10.825+(i-1)*0.45
+        part("RJ45",-14.67,6.12,z,0.06,0.338,0.372,blue)
+        part("PortInset",-14.62,6.12,z,0.044,0.253,0.304,black)
+        indicators[i]=part("LinkLED",-14.66,6.44,z,0.08,0.053,0.104,frame,Enum.Material.Neon)
     end
-    local rack=part("ServerRack",12.29,3.026,-10.665,4.17,6,2.641,frame)
-    rack.CanCollide,rack.CanQuery=true,true
-    part("RackBackplane",12.29,3.148,-9.327,3.847,5.44,0.056,black)
-    for _,side in {-1,1} do
-        part("RackRail19",12.29+1.871*side,3.148,-9.251,0.124,5.44,0.11,alloy)
-        part("RackFoot",12.29+1.742*side,0.162,-9.582,0.271,0.268,0.956,black)
-    end
-    local ups=part("UPS",12.29,1.114,-9.165,3.55,1.26,0.24,frame)
-    Tech.print(ups,back,"ALPENET    /    UPS",cream)
-    for row=1,2 do
-        local y=1.22+row*1.14
-        part("RackServer",12.29,y,-9.159,3.55,1.047,0.255,alloy)
-        for i=1,4 do
-            local x=10.685+i*0.446
-            part("DriveCaddy",x,y,-8.985,0.403,0.807,0.121,black)
-            part("DriveTab",x,y-0.19,-8.911,0.268,0.116,0.058,frame)
-        end
-        local vent=part("ServerGrille",13.194,y,-9.011,1.425,0.791,0.068,black)
-        Tech.grid(vent,back,10,5,alloy)
-        indicators[8+row]=part("NodeLED",13.801,y+0.434,-8.999,0.158,0.068,0.074,teal,Enum.Material.Neon)
-    end
-    part("PowerRail",12.29,4.423,-9.174,3.54,0.642,0.235,frame)
-    for i=0,5 do
-        local x=11.016+i*0.5
-        part("Breaker",x,4.423,-9.024,0.381,0.493,0.103,cream)
-        part("BreakerTab",x,4.498,-8.947,0.221,0.124,0.084,if i==0 then red else black)
-    end
-    local display=part("RackDisplay",12.29,5.278,-9.18,3.488,0.739,0.22,black)
-    local label=Tech.print(display,back,"",rgb(140,224,208),480,94)
-    label.Name="RackWatts"
+    -- Первый порт → за столом → гнездо Ethernet на задней панели ПК 01.
+    part("PatchPlug",-14.46,6.12,-10.825,0.29,0.175,0.19,blue)
+    part("PatchCable",-14.16,6.12,-10.825,0.32,0.085,0.085,black)
+    part("PatchCable",-14,6.12,-11.35,0.085,0.085,1.135,black)
+    part("PatchCable",-11.78,6.12,-11.875,4.44,0.085,0.085,black)
+    part("PatchPlug",-9.56,6.12,-11.8,0.19,0.175,0.21,blue)
     scene.Parent=parent
     local active=rgb(95,236,163)
     return function(data)
-        local watts=0
         for i=1,2 do
             local pc=data.pcs[i]
             local color=if pc and (pc.trip or pc.fault~="") then red elseif pc and pc.on then active else frame
             if indicators[i].Color~=color then
                 indicators[i].Color=color
-                indicators[8+i].Color=color
             end
-            if pc and pc.on then watts+=farm.watts(pc,i) end
         end
-        local message="ALPENET   /   "..watts.." W"
-        if label.Text~=message then label.Text=message end
     end
 end
 return Tech

@@ -16,10 +16,14 @@ function Service.apply(data,zone,r)
     for k in r do if not allowed[k] then return "invalid" end end
     local id,action=r.itemId,r.action
     local item=Catalog.items[id]
-    if zone=="walk" and Catalog.enabled.errand and action=="quest" then
+    if zone=="pause" and Catalog.enabled.errand and Catalog.enabled.home and Catalog.enabled.shops and action=="quest" then
         if c.quest=="done" or id~="evening" then return "invalid" end
         if c.quest=="off" then c.quest="visit"; c.paused=false else c.paused=not c.paused end
     elseif not Catalog.zone(zone) then return "distance"
+    elseif (zone=="wardrobe" or zone=="hardware") and action=="apply" then
+        if id~="default" and (not item or not c.inventory[id] or item.zone~=zone) then return "missing" end
+        if zone=="wardrobe" then c.outfit=id else c.finish=id end
+        used(c,id)
     elseif Catalog.stores[zone] then
         if not item or item.storeId~=zone then return "invalid" end
         local free=action=="trial" and Catalog.enabled.errand and id=="apple" and not c.trialUsed
@@ -35,12 +39,10 @@ function Service.apply(data,zone,r)
             c.quest,c.questItem="use",id
             if free then c.paused=false end
         end
-    elseif zone=="lighting" and action=="light" and table.find(Catalog.modes,id) then
-        c.light=id
-    elseif (zone=="wardrobe" or zone=="finishes") and action=="apply" then
-        if id~="default" and (not item or not c.inventory[id] or item.zone~=zone) then return "missing" end
-        if zone=="wardrobe" then c.outfit=id else c.finish=id end
-        used(c,id)
+        if zone=="hardware" then
+            c.finish=id
+            used(c,id)
+        end
     elseif not item or not c.inventory[id] then return "missing"
     elseif zone=="shelf" and item.kind=="toys" then
         if not Catalog.integer(r.slot,3) or r.slot<1 then return "slot" end

@@ -1,7 +1,7 @@
 -- Имитация объектов сцены и событий. Реальный рендер и поведение камеры проверяются в Studio.
 local function signal()
     local listeners={}
-    return {Connect=function(_,callback) table.insert(listeners,callback) end,
+    return {connected=function() return #listeners>0 end,Connect=function(_,callback) table.insert(listeners,callback) end,
         fire=function(...) for _,callback in listeners do callback(...) end end}
 end
 local vector={}
@@ -136,9 +136,9 @@ function event:FireServer(action,index,sku)
     lastAction,lastIndex,lastSKU=action,index,sku
     if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3)) end
 end
-local visualTime,serverNow
+local visualTime,serverNow,demo
 workspace.GetServerTimeNow=function() return serverNow end
-local shared={WaitForChild=function(_,key) return if key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="CityGuide" then CityGuide elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function(t) visualTime=t; return Route.poseAt(t,"T1"),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
+local shared={WaitForChild=function(_,key) return if key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="MenuTour" then MenuTour elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function(t,_,demoTime) visualTime,demo=t,demoTime; return Route.poseAt(demo or t,"T1"),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
 local services={SoundService={SetListener=function(self,mode,ear) self.ear=ear end},StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
@@ -163,12 +163,37 @@ local function screen(id,token) event.OnClientEvent.fire(data,"saved",id,v(0,0,3
 local wallpaper=one("Name","Wallpaper")
 local menu=one("Name","SideMenu")
 local hud=one("Name","Balance")
-assert(workspace.CurrentCamera.CameraType=="Scriptable" and visible(one("Name","WorkshopPreview")))
+assert(workspace.CurrentCamera.CameraType=="Scriptable" and #find("Name","WorkshopPreview")==0)
 local initial=workspace.CurrentCamera.CFrame
-assert(visible(one("Name","PauseBackdrop")) and wallpaper.Parent.ScreenInsets=="None")
+assert(#find("Name","PauseBackdrop")==0 and wallpaper.Parent.ScreenInsets=="None")
 assert(visible(one("Text","Продолжить")) and visible(one("Text","Новая игра")) and visible(one("Text","Настройки")))
-assert(menu.Visible and menu.BackgroundTransparency==0 and menu.AnchorPoint[1]==0)
+assert(menu.Visible and menu.BackgroundTransparency>0 and menu.BackgroundTransparency<0.5 and menu.AnchorPoint[1]==0)
 assert(not visible(wallpaper) and not hud.Visible)
+do
+    assert(menu.Parent==wallpaper.Parent and menu.Size[1]==260 and menu.Size[2]==760)
+    assert(not visible(one("Name","Evening")))
+    local fade=one("Name","SceneTransition")
+    local camera=workspace.CurrentCamera
+    local function step(dt)
+        camera.CameraType="Custom"
+        camera.CFrame="floor"
+        services.RunService.render(dt)
+        services.RunService.RenderStepped.fire(dt)
+        assert(camera.CameraType=="Scriptable" and camera.FieldOfView==52)
+        assert(visualTime==data.seconds and demo~=nil)
+        return camera.Focus.Position
+    end
+    player.CharacterAdded.fire(player.Character)
+    assert(step(1).Z==initial.Position.Z-7.5 and (camera.CFrame.Position-initial.Position).Magnitude>0.01)
+    step(9)
+    assert(fade.Visible and fade.BackgroundTransparency==0)
+    assert(step(3).Z>30 and not fade.Visible)
+    local street=step(9)
+    assert(math.abs(street.X-Route.track.west)<0.001 and step(4).Z<street.Z-15)
+    local river=step(6)
+    assert(river.Z< -32 and river.Z> -80 and river.X< -70 and step(4).X<river.X)
+    assert(step(5).Z== -9.6 and demo==Route.dwell+3)
+end
 click("Как играть")
 click("Назад")
 click("Настройки")
@@ -217,16 +242,14 @@ click("Ⅱ  Пауза")
 assert(lastAction=="pause")
 screen("pause")
 assert(workspace.CurrentCamera.CameraType=="Scriptable" and menu.Visible)
-local preview=one("Name","WorkshopPreview")
-assert(visible(preview) and preview.BackgroundTransparency==1 and preview.Size[1]<360)
-assert(visible(one("Name","PauseBackdrop")) and not visible(wallpaper))
+assert(visible(one("Name","Evening")) and not visible(wallpaper))
 assert(not visible(one("ClassName","ViewportFrame")))
 assert(workspace.CurrentCamera.CFrame.Position.z==initial.Position.z and workspace.CurrentCamera.FieldOfView>30)
 assert(visible(one("Text","Новая игра")))
 click("Продолжить")
 assert(lastAction=="resume")
 screen("walk")
-assert(workspace.CurrentCamera.CameraType=="Custom" and workspace.CurrentCamera.FieldOfView==70 and not visible(preview))
+assert(workspace.CurrentCamera.CameraType=="Custom" and workspace.CurrentCamera.FieldOfView==70 and not visible(menu) and demo==nil)
 screen(1)
 assert(not prompts.Enabled and not services.GuiService.TouchControlsEnabled)
 assert(visible(wallpaper) and wallpaper.BackgroundTransparency==0)
@@ -566,15 +589,15 @@ click("Pause")
 assert(lastAction=="pause")
 screen("pause")
 assert(not visible(wallpaper) and menu.Visible)
-assert(visible(preview) and preview.Size[2]<300 and preview.Position[1]>320)
 local function rotate(w,h)
     gui.AbsoluteSize={X=w,Y=h}
+    wallpaper.Parent.AbsoluteSize=gui.AbsoluteSize
     gui.AbsoluteSizeChanged.fire()
 end
 rotate(320,600)
-assert(preview.Position[2]+preview.Size[2]/2<menu.Position[2])
+assert(menu.Size[1]==260 and menu.Size[2]==600)
 rotate(900,400)
-assert(preview.Position[1]-preview.Size[1]/2>menu.Size[1])
+assert(menu.Size[1]==288 and menu.Size[2]==400)
 screen(2)
 assert(not visible(hud) and not visible(one("Name","Launcher")))
 rotate(320,600)
@@ -710,29 +733,25 @@ do
         assert(visible(b) and b.Interactable~=false,id)
         b.Activated.fire()
     end
-    local map,panel=one("Name","CityMap"),one("Name","CityPanel")
+    local panel=one("Name","CityPanel")
+    for _,id in {"CityMap","OpenMap","CivicMap","NextTurn","Map_grocery"} do assert(#find("Name",id)==0,id) end
     local function snapshot(mode,receipt,wet)
         event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,nil,receipt,wet)
     end
     data.lang="ru"
     root.Position=v(20,3.8,4)
     snapshot("walk")
-    click("Карта")
-    assert(visible(map) and not visible(panel) and not visible(hud) and not prompts.Enabled and not services.GuiService.TouchControlsEnabled)
-    assert(one("Name","Map_grocery").Text:find("Яблоко 1"))
+    assert(not visible(one("Name","Evening")) and prompts.Enabled)
+    snapshot("pause")
     tap("Evening")
-    assert(lastAction=="city" and lastIndex.action=="quest" and lastIndex.storeId=="walk")
+    assert(lastAction=="city" and lastIndex.action=="quest" and lastIndex.storeId=="pause")
+    assert(not one("Name","Evening").Interactable)
     data.city.quest="visit"
     data.city.sequence=1
-    snapshot("walk",{id=1,code="ok"})
-    tap("Map_grocery")
-    local nav=one("Name","NextTurn")
-    assert(not visible(map) and visible(nav) and nav.Text:find("Продукты") and nav.Text:find("T1") and prompts.Enabled)
-    root.Position=v(-5,3,-161)
-    services.RunService.RenderStepped.fire(0.16)
-    assert(not visible(nav))
+    snapshot("pause",{id=1,code="ok"})
+    assert(one("Name","Evening").Text:find("Отложить"))
     snapshot("grocery")
-    assert(visible(panel) and not visible(map) and not prompts.Enabled and not visible(one("Name","OpenMap")))
+    assert(visible(panel) and not prompts.Enabled and not visible(menu))
     assert(one("Name","CityQuote").Text:find("1.00") and one("Name","CityQuote").Text:find("Холодильник"))
     tap("CityConfirm")
     local first=lastIndex
@@ -777,16 +796,74 @@ do
     snapshot("walk")
     assert(not visible(one("ClassName","ViewportFrame")) and data.city.finish=="default" and prompts.Enabled)
     snapshot("civic")
-    tap("CivicMap")
-    assert(visible(map) and not shown("Overnight report"))
-    tap("Map_market")
-    assert(not visible(map) and shown("Overnight report"))
+    assert(shown("Overnight report"))
     snapshot("walk")
-    assert(nav.Text:find("TechShop"))
-    for zone,action in {lighting="light",wardrobe="apply",finishes="apply",fridgeStore="store",toys="buy"} do
+    data.city.inventory.wood=1
+    snapshot("hardware")
+    click("Apply")
+    assert(lastIndex.itemId=="wood" and lastIndex.action=="apply" and lastIndex.storeId=="hardware")
+    data.city.finish="wood"
+    snapshot("hardware",{id=lastIndex.requestId,code="ok"})
+    assert(not visible(confirm) and visible(one("Name","CityStatus")) and shown("In use"))
+    for i=1,3 do tap("NextProduct") end
+    click("Apply")
+    assert(lastIndex.itemId=="default" and lastIndex.storeId=="hardware")
+    snapshot("wardrobe")
+    assert(not visible(confirm) and shown("Wearing"))
+    data.city.inventory.jacket=1
+    tap("NextProduct")
+    tap("CityConfirm")
+    assert(lastIndex.storeId=="wardrobe" and lastIndex.itemId=="jacket" and lastIndex.action=="apply")
+    for zone,action in {fridgeStore="store",toys="buy"} do
         snapshot(zone)
         tap("CityConfirm")
         assert(lastIndex.storeId==zone and lastIndex.action==action)
         snapshot("walk")
+    end
+end
+
+-- У всех кнопок и подсказок, созданных в этих сценариях, есть обработчики.
+for _,item in items do
+    if item.ClassName=="TextButton" or item.ClassName=="ImageButton" then
+        assert(item.Activated.connected() or item.InputBegan.connected(),item.Name or item.Text)
+    elseif item.ClassName=="ProximityPrompt" then
+        assert(item.Triggered.connected(),item.Name or item.ActionText)
+    end
+end
+
+-- При любом смещении слота объектив остаётся в той же комнате или над
+-- открытой частью города. Проверяем и точку фокуса относительно панели.
+for _,width in {320,1280} do
+    local height=if width==320 then 640 else 572
+    local panel=math.max(260,width*0.32)
+    for slot=0,3 do
+        local shift=v(Route.spacing*slot,0,0)
+        local camera,fade={},{}
+        local tour=MenuTour.new(Route,fade)
+        tour.resize(panel,width,height)
+        for frame=1,800 do
+            tour.step(0.05,camera,shift+v(0,0.05,3))
+            if fade.Visible and fade.BackgroundTransparency<0.01 then continue end
+            local eye=camera.CFrame.Position-shift
+            local target=camera.Focus.Position-shift
+            local localFocus=camera.CFrame:ToObjectSpace(camera.Focus).Position
+            local pixel=width/2-localFocus.X/localFocus.Z*height/(2*math.tan(math.rad(26)))
+            assert(math.abs(pixel-(width+panel)/2)<0.001)
+            if frame<200 then
+                assert(eye.Y>6 and eye.Y<10 and eye.Z<0 and eye.Z> -5 and math.abs(eye.X)<4)
+            elseif frame<400 then
+                assert(eye.X> -3.8 and eye.X<8.6 and eye.Y<9 and eye.Z>20.3 and eye.Z<23)
+            elseif frame<600 then
+                for _,building in {CityLayout.home,CityLayout.abbey,CityLayout.tower} do
+                    assert(not CityLayout.intersects(building,eye.X,eye.Z,target.X,target.Z,1))
+                end
+                for _,building in CityLayout.houses do
+                    assert(not CityLayout.intersects(building,eye.X,eye.Z,target.X,target.Z,1))
+                end
+            else
+                local river=CityLayout.river
+                assert(eye.X>river.left and eye.X<river.right and eye.Z>river.back and eye.Z<river.front and eye.Y>6)
+            end
+        end
     end
 end

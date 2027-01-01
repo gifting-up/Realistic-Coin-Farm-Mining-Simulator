@@ -346,7 +346,7 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
         terrain.WaterReflectance=if eco then 0.15 else 0.8
         lighting.GlobalShadows=not eco
     end
-    local function tick(time,clockShift)
+    local function tick(time,clockShift,demoTime)
         if city~=activeCity then return end
         local minutes=path.minutes(time,clockShift)
         local daylight=math.clamp(0.55+math.cos((minutes-720)*pi/720)*2.1,0,1)
@@ -373,7 +373,7 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
         end
         hour.CFrame=hand(-minutes*pi/360,0.51,0.255)
         minute.CFrame=hand(-minutes*pi/30,0.74,0.329)
-        return travel(time)
+        return travel(demoTime or time)
     end
     -- Один город на клиенте даже при смене слота. Первая пакетная расстановка
     -- выполняется в Workspace и сразу учитывает время загруженного профиля.

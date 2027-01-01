@@ -3,12 +3,10 @@ local CityUI={}
 local rgb,v,cf=Color3.fromRGB,Vector3.new,CFrame.new
 local names={
     grocery={"Продукты","Groceries"}, clothes={"Одежда","Clothing"}, hardware={"Стройматериалы","Hardware"},
-    toys={"Игрушки","Toys"}, civic={"ГосПриложение","Civic app"}, market={"TechShop","TechShop"},
-    lighting={"Умный дом","Smart home"}, fridgeStore={"Холодильник","Cold storage"}, cooking={"Духовка","Oven"},
-    tableFood={"Обеденный стол","Dining table"}, wardrobe={"Гардероб","Wardrobe"}, finishes={"Отделка","Finishes"},
+    toys={"Игрушки","Toys"},
+    fridgeStore={"Холодильник","Cold storage"}, cooking={"Духовка","Oven"},
+    tableFood={"Обеденный стол","Dining table"}, wardrobe={"Гардероб","Wardrobe"},
     shelf={"Полка в гараже","Garage shelf"}, default={"Исходный вид","Original appearance"},
-    home={"Дом","Home"}, pier={"Западный причал","West pier"}, pier2={"Причал Seepark","Seepark pier"},
-    night={"Ночь","Night"}, evening={"Вечер","Evening"}, work={"Работа","Work"},manual={"Вручную","Manual"},
     bag={"В сумке","In bag"}, freezer={"В морозилке","In freezer"}, fridge={"На полке","Chilled"},
     oven={"В духовке","Baking"}, ready={"Готово","Ready"}, ["table"]={"На столе","Served"},
     owned={"Нет свободного места для этого товара","Already owned or full"}, funds={"Недостаточно средств","Insufficient funds"},
@@ -61,7 +59,7 @@ local function clothes(character,id)
     return container
 end
 
-function CityUI.new(e,route,layout,catalog,residents,guideModule)
+function CityUI.new(e,route,layout,catalog,residents)
     local tr,text,box=e.tr,e.text,e.box
     local ink,tile,white,mint,sky=e.ink,e.tile,e.white,e.mint,e.sky
     local function name(id)
@@ -69,7 +67,6 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
         if item then return tr(item.ru,item.en) end
         return if names[id] then tr(table.unpack(names[id])) else id
     end
-    e.name=name
     local graph=layout.graph(route)
     local frame=box(e.gui,"Frame",0,0,0,0,ink)
     frame.Name,frame.ZIndex,frame.Visible="CityPanel",9,false
@@ -106,11 +103,15 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
     main.Position=UDim2.new(0,6,1,-50)
     main.Size=UDim2.new(1,-12,0,45)
     main.Name="CityConfirm"
+    local status=text(frame,6,0,0,45,15,sky)
+    status.Name="CityStatus"
+    status.Position,status.Size=main.Position,main.Size
+    status.TextXAlignment=Enum.TextXAlignment.Center
     viewport.Visible=false
     local data,screen,origin,stepResidents,request,preview,answer
     local avatar,worn,outfit
     local index,elapsed,slot=1,0,1
-    local render,guide
+    local render
     local function dress()
         local character=e.player.Character
         local id=if preview and catalog.items[preview].kind=="clothes" then preview else data.city.outfit
@@ -175,15 +176,40 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
         e.event:FireServer("city",request)
         render()
     end
-    guide=guideModule.new(e,route,layout,graph,catalog,send)
+    local shore=text(e.gui,8,54,104,44,14,ink,mint)
+    shore.Name,shore.Visible="Shore",false
+    shore.Activated:Connect(function()
+        if shore.Visible then e.event:FireServer("shore") end
+    end)
+    local evening=e.evening
+    evening.Activated:Connect(function()
+        if screen=="pause" and evening.Visible and evening.Interactable then send("evening","quest") end
+    end)
+    local function taskStatus()
+        evening.Text=""
+        if screen~="pause" or not (catalog.enabled.errand and catalog.enabled.shops and catalog.enabled.home) then return end
+        local c=data.city
+        if c.quest=="done" then return end
+        local stage=if request then (if elapsed>=4 then tr("Повторить запрос","Retry") else tr("Ожидание…","Pending…"))
+            elseif c.paused then tr("Продолжить","Resume")
+            elseif c.quest=="off" and not c.trialUsed then tr("Начать  ·  бесплатное яблоко","Start  ·  free apple")
+            elseif c.quest=="off" then tr("Начать","Start")
+            elseif c.quest=="visit" then tr("Выбрать товар  ·  Отложить","Pick a product  ·  Defer")
+            else name(c.questItem)..tr("  ·  Дом  ·  Отложить","  ·  Home  ·  Defer")
+        evening.Text=tr("Вечер в Цюризе","Evening in Tsyuriz").."\n"..stage
+        evening.Interactable=not request or elapsed>=4
+    end
+    local finishes=table.clone(catalog.stores.hardware)
+    table.insert(finishes,"default")
     local primary,secondary
     render=function()
+        taskStatus()
         if not frame.Visible then return end
         local c=data.city
         local store=catalog.stores[screen]~=nil
         local kind=if store then screen else catalog.zones[screen]
-        local options=if screen=="lighting" then catalog.modes elseif screen=="cooking" then {"pastry"}
-            elseif screen=="wardrobe" or screen=="finishes" then {"default",table.unpack(catalog.stores[kind])} else catalog.stores[kind]
+        local options=if screen=="hardware" then finishes elseif screen=="cooking" then {"pastry"}
+            elseif screen=="wardrobe" then {"default",table.unpack(catalog.stores[kind])} else catalog.stores[kind]
         index=(index-1)%#options+1
         local id=options[index]
         local item=catalog.items[id]
@@ -207,11 +233,15 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
             aux.Text=label
             secondary=callback
         end
-        if store then
+        if screen=="hardware" and (has or id=="default") then
+            details.Text=tr("Сейчас  ·  ","Now  ·  ")..name(c.finish).."\n"..tr("Смена без оплаты","Switch for free")
+            if c.finish~=id then button(tr("Применить","Apply"),"apply")
+            else main.Text=tr("Уже применено","In use") end
+        elseif store then
             local price=if id=="apple" and c.trialActive then 0 else item.price
             details.Text=tr("1 × ","1 × ")..money(price)..tr("  ·  Итого ","  ·  Total ")..money(price)
                 .."\n"..tr("Доступно ","Available ")..money(available)..(if has then "" else " → "..money(available-price))
-                .."\n"..tr("Дома  ·  ","At home  ·  ")..name(item.zone)
+                .."\n"..(if kind=="hardware" then tr("Сразу после покупки","Applied on purchase") else tr("Дома  ·  ","At home  ·  ")..name(item.zone))
             if has then main.Text=tr("Уже есть","Owned") else button(tr("Купить  ·  ","Buy  ·  ")..money(price),"buy") end
             if kind=="hardware" or kind=="clothes" then
                 extra(if preview then tr("Отменить просмотр","Cancel preview") elseif kind=="clothes" then tr("Примерить","Try on")
@@ -226,9 +256,6 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
             if has and c.quest=="use" and not c.paused and c.questItem==id and (not answer or answer=="ok") then
                 notice.Text=tr("Вечер в Цюризе  ·  Дом → ","Evening in Tsyuriz  ·  Home → ")..name(item.zone)
             end
-        elseif screen=="lighting" then
-            details.Text=tr("Сейчас  ·  ","Now  ·  ")..name(c.light)..tr("\nСон и добыча не изменятся.","\nNo changes to sleep or mining.")
-            button(tr("Включить","Activate"),"light")
         elseif id~="default" and not has then
             details.Text=tr("Купить в городе  ·  ","Find in town  ·  ")..name(kind)
             main.Text=tr("Нет в сумке","Not owned")
@@ -256,8 +283,9 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
                     tr("Далее  ·  ","Next  ·  ")..name(if state=="bag" then "fridgeStore" elseif state=="freezer" then "cooking" else "tableFood")
             end
         else
-            details.Text=tr("Сейчас  ·  ","Now  ·  ")..name(if screen=="wardrobe" then c.outfit else c.finish)
-            button(tr("Применить","Apply"),"apply")
+            details.Text=tr("Сейчас  ·  ","Now  ·  ")..name(c.outfit)
+            if c.outfit~=id then button(tr("Применить","Apply"),"apply")
+            else main.Text=tr("Уже надето","Wearing") end
         end
         if request then
             secondary=nil
@@ -267,7 +295,9 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
         aux.Interactable=secondary~=nil
         prev.Interactable,nextItem.Interactable=not request,not request
         main.Interactable=primary~=nil
-        main.BackgroundColor3=if primary then mint else sky
+        main.Visible=primary~=nil
+        status.Visible=not main.Visible
+        status.Text=if status.Visible then main.Text else ""
         list.CanvasSize=UDim2.fromOffset(0,if preview then 365 elseif aux.Visible then 195 else 146)
     end
     local function resize()
@@ -295,7 +325,7 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
         screen,data=mode,snapshot
         if not origin or spawn.X~=origin.X then
             origin=v(spawn.X,0,0)
-            if catalog.enabled.residents then stepResidents=residents.new(origin,route,layout,graph,catalog.enabled.shops) end
+            stepResidents=nil
         end
         if changed then
             if preview then showPreview(nil) end
@@ -311,26 +341,26 @@ function CityUI.new(e,route,layout,catalog,residents,guideModule)
         dress()
         resize()
         render()
-        guide.sync(data,screen,origin,wet)
+        shore.Visible=screen=="walk" and wet==true
+        shore.Text=tr("На берег","To shore")
     end
-    local delta,mapTime=0,0
+    local delta=0
     local function step(dt,seconds)
         if request then
             elapsed+=dt
             if elapsed>=4 and elapsed-dt<4 then render() end
         end
-        mapTime+=dt
-        if mapTime>=0.15 then
-            guide.step()
-            mapTime=0
-        end
         delta+=dt
         if delta<(if data.ecoView then 0.15 else 0.08) then return end
         delta=0
         if screen=="pause" or screen=="menu" or screen=="sleep" then return end
+        if stepResidents==nil and catalog.enabled.residents then
+            stepResidents=false
+            stepResidents=residents.new(origin,route,layout,graph,catalog.enabled.shops)
+        end
         local root=e.player.Character and e.player.Character:FindFirstChild("HumanoidRootPart")
         if root and stepResidents then stepResidents(seconds,root.Position,data.ecoView) end
     end
-    return {sync=sync,step=step,open=guide.open,enabled=catalog.enabled.navigation,active=catalog.zone}
+    return {sync=sync,step=step,active=catalog.zone}
 end
 return CityUI

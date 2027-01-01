@@ -461,15 +461,18 @@ assert(request("fridgeStore","apple","store")=="ok" and player.city.quest=="done
 assert(request("tableFood","apple","serve")=="ok" and request("tableFood","apple","eat")=="ok")
 assert(Farm.load(player) and request("grocery","apple","trial")=="invalid")
 assert(request("clothes","cap","buy")=="ok" and request("wardrobe","cap","apply")=="ok")
-assert(request("hardware","wood","buy")=="ok" and request("finishes","wood","apply")=="ok")
+assert(request("hardware","wood","buy")=="ok" and player.city.finish=="wood")
+assert(request("finishes","wood","apply")=="distance" and request("hardware","paint","apply")=="missing")
+assert(request("hardware","cap","apply")=="missing" and player.city.finish=="wood")
 assert(request("toys","tram","buy")=="ok" and request("shelf","tram","place",1)=="ok")
 assert(request("shelf","tram","place",2)=="slot" and request("shelf","tram","rotate",1)=="ok")
-assert(request("lighting","night","light")=="ok" and Farm.load(player))
-assert(player.city.shelf[1].turn==1 and player.city.light=="night" and player.city.finish=="wood" and player.city.outfit=="cap")
+player.city.light="night"
+assert(request("lighting","night","light")=="distance" and Farm.load(player) and Farm.load(player))
+assert(player.city.shelf[1].turn==1 and player.city.light==nil and player.city.finish=="wood" and player.city.outfit=="cap")
 assert(request("shelf","tram","remove",1)=="ok" and request("shelf","tram","place",2)=="ok")
 assert(player.held==19*600 and Farm.available(player)==21*600)
-assert(request("wardrobe","default","apply")=="ok" and request("finishes","default","apply")=="ok")
-assert(request("wardrobe","cap","apply")=="ok" and request("finishes","wood","apply")=="ok")
+assert(request("wardrobe","default","apply")=="ok" and request("hardware","default","apply")=="ok" and player.city.finish=="default")
+assert(request("wardrobe","cap","apply")=="ok" and request("hardware","wood","apply")=="ok" and player.city.finish=="wood" and player.held==19*600)
 player.stock=120
 Farm.command(player,"sell",1)
 assert(player.held==0 and player.cash==31*600 and player.city.inventory.cap==1)
@@ -489,7 +492,7 @@ end
 do
     local s=Farm.new()
     local function taskAction()
-        return StoreService.apply(s,"walk",{requestId=s.city.sequence+1,storeId="walk",itemId="evening",action="quest",count=1})
+        return StoreService.apply(s,"pause",{requestId=s.city.sequence+1,storeId="pause",itemId="evening",action="quest",count=1})
     end
     assert(taskAction()=="ok" and s.city.quest=="visit")
     assert(taskAction()=="ok" and s.city.paused)
