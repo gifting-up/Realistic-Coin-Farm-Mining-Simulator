@@ -65,7 +65,7 @@ function Tech.chassis(c,detail,x,z,spec)
     detail("EthernetBezel",x-0.6,6.12,z-2.052,0.396,0.332,0.036,blue)
     detail("Ethernet",x-0.6,6.12,z-2.084,0.315,0.249,0.044,black)
     for j=0,2 do
-        local pin=detail("AudioJack",x-0.794+j*0.187,5.661,z-2.064,0.042,0.134,0.134,({teal,blue,red})[j],metal)
+        local pin=detail("AudioJack",x-0.794+j*0.187,5.661,z-2.064,0.042,0.134,0.134,({teal,blue,red})[j+1],metal)
         pin.Shape=Enum.PartType.Cylinder
         pin.Orientation=v(0,90,0)
     end

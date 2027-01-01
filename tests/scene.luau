@@ -2,6 +2,9 @@
 local data=Farm.new()
 local room=Room.new(1,function() end,function() end,Farm,"ru-RU",Home,Route,District)
 room.update(data)
+for _,part in items do
+    if part.ClassName=="Part" and part.Transparency~=1 then assert(part.Color and part.Size,part.Name or "Part") end
+end
 local count=#items
 print("Mock Room, one PC",count)
 -- Владелец убрал стенд целиком. В проёме за столом не остаётся отдельных инструментов.

@@ -44,9 +44,13 @@ function L.water(origin,terrain)
     local hi=origin+Vector3.new(r.right,r.surface,r.front)
     local region=Region3.new(lo,hi)
     local materials,density=terrain:ReadVoxels(region,4)
-    for i,plane in materials do
-        for j,row in plane do
-            for k,material in row do
+    -- ReadVoxels также возвращает служебный Size. Обходим только ячейки.
+    for i=1,#materials do
+        local plane=materials[i]
+        for j=1,#plane do
+            local row=plane[j]
+            for k=1,#row do
+                local material=row[k]
                 if material==Enum.Material.Air then
                     row[k]=Enum.Material.Water
                     density[i][j][k]=1

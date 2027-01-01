@@ -114,7 +114,7 @@ local terrain={writes=0}
 function terrain:ReadVoxels(region,step)
     assert(step==4 and region[1].Y==-16 and region[2].Y==-4)
     assert(region[1].X==512*self.writes-192 and region[2].X==512*self.writes+192)
-    return {{{"Air","Rock","Water"}}},{{{0,0.73,0.26}}}
+    return {Size=v(1,1,3),{{"Air","Rock","Water"}}},{{{0,0.73,0.26}}}
 end
 function terrain:WriteVoxels(region,step,mats,fill)
     self.writes+=1

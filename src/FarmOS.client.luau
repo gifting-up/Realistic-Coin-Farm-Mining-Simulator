@@ -1546,4 +1546,11 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
     cityUI.sync(data,screen,spawn,receipt,wet)
 end)
 update()
-while not data do event:FireServer("ready"); task.wait(1) end
+local loadingSince=os.clock()
+while not data do
+    event:FireServer("ready")
+    task.wait(1)
+    if not data and os.clock()-loadingSince>=15 then
+        save.Text=tr("Ждём сервер… Повторяем запрос","Waiting for server… Retrying")
+    end
+end

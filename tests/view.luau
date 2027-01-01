@@ -46,6 +46,10 @@ local Instance={new=function(class,parent)
             self[name.."Changed"]=self[name.."Changed"] or signal()
             return self[name.."Changed"]
         end}
+    setmetatable(obj,{__newindex=function(t,k,value)
+        if k=="Color" or k=="BackgroundColor3" or k=="TextColor3" then assert(value~=nil,(t.Name or class).."."..k) end
+        rawset(t,k,value)
+    end})
     table.insert(items,obj)
     return obj
 end}
@@ -59,7 +63,7 @@ end,Angles=function() return setmetatable({},meta) end}
 local workspace={Terrain={FillBlock=function(self,at,size,mat) self.water={at.Position,size,mat} end},FindFirstChild=function() return nil end,CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
 local Region3={new=table.pack}
 function workspace.Terrain:ReadVoxels(region,step)
-    return {{{Enum.Material.Air}}},{{{0}}}
+    return {Size=v(1,1,1),{{Enum.Material.Air}}},{Size=v(1,1,1),{{0}}}
 end
 function workspace.Terrain:WriteVoxels(region,step,mats,fill)
     self.water={region,step,mats,fill}
@@ -160,6 +164,7 @@ local hud=one("Name","Balance")
 assert(workspace.CurrentCamera.CameraType=="Scriptable" and visible(one("Name","WorkshopPreview")))
 local initial=workspace.CurrentCamera.CFrame
 assert(visible(one("Name","PauseBackdrop")) and wallpaper.Parent.ScreenInsets=="None")
+assert(visible(one("Text","Продолжить")) and visible(one("Text","Новая игра")) and visible(one("Text","Настройки")))
 assert(menu.Visible and menu.BackgroundTransparency==0 and menu.AnchorPoint[1]==0)
 assert(not visible(wallpaper) and not hud.Visible)
 click("Как играть")
