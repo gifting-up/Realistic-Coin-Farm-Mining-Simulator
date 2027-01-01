@@ -34,7 +34,7 @@ function MenuTour.new(route,fade)
             eye=v(1.1-3.5*f,7.3-0.7*f,-2.1+f)
             subject=v(-6.3,5.1,-9.6)
         elseif at<20 then
-            eye=v(-1.9+3.1*f,6.6-0.65*f,21.8)
+            eye=v(2.7+2.7*f,6.6-0.65*f,21.8)
             subject=v(2.8,4,33.2)
         elseif at<30 then
             local car=route.poseAt(time(),"T1").Position

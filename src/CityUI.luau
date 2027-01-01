@@ -155,8 +155,8 @@ function CityUI.new(e,route,layout,catalog,residents)
             for _,key in {"FinishWall","FinishFloor"} do
                 local wall=key=="FinishWall"
                 local part=copy(plot and plot:FindFirstChild(key,true)) or Instance.new("Part",viewport)
-                part.Size=if wall then v(0.5,13.2,24) else v(32,0.6,24)
-                part.CFrame=if wall then cf(15.75,6.6,25) else cf(0,-0.27,25.15)
+                part.Size=if wall then v(1,13.47,23.2) else v(31,0.6,23.2)
+                part.CFrame=if wall then cf(16,6.765,25.1) else cf(0,-0.27,25.1)
                 part.Material=if wall then Enum.Material.SmoothPlastic elseif id=="tile" then Enum.Material.Marble else Enum.Material.WoodPlanks
                 part.Color=if wall then (if id=="paint" then rgb(107,151,141) else rgb(223,214,195))
                     elseif id=="tile" then rgb(195,203,207) elseif id=="wood" then rgb(148,99,63) else rgb(168,126,86)

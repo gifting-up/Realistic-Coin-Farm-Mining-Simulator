@@ -27,9 +27,13 @@ function Catalog.zone(id)
     return Catalog.enabled.shops and Catalog.stores[id]~=nil or Catalog.enabled.home and Catalog.zones[id]~=nil
 end
 
+-- Отдельные ручные выключатели. У прежних профилей все комнаты освещены.
+local function switches()
+    return {workshop=true,hall=true,bedroom=true,kitchen=true,bath=true}
+end
 function Catalog.new()
     return {version=1,sequence=0,inventory={},food={apple="",juice="",pastry=""},readyAt=0,
-        outfit="default",finish="default",
+        outfit="default",finish="default",lights=switches(),
         shelf={{id="",turn=0},{id="",turn=0},{id="",turn=0}},
         trialUsed=false,trialActive=false,quest="off",paused=false,questItem=""}
 end
@@ -54,6 +58,9 @@ function Catalog.load(raw)
     local c=Catalog.new()
     if not raw then return c end
     c.sequence=raw.sequence or 0
+    if type(raw.lights)=="table" then
+        for id in c.lights do c.lights[id]=raw.lights[id]~=false end
+    end
     for id,n in raw.inventory or {} do
         if Catalog.items[id] and n==1 then c.inventory[id]=1 end
     end

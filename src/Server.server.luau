@@ -146,7 +146,7 @@ local function join(p)
                 a.screen=station
                 freeze(p,a)
             else
-                apartment.toggle(p,station)
+                if apartment.toggle(p,station) then send(p,a) end
                 return
             end
             send(p,a)

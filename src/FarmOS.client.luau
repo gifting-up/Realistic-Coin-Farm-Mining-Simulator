@@ -1426,6 +1426,13 @@ local function createPanorama()
         -- превращается в постоянное отставание вагона от твёрдой оболочки.
         return snapshotAt+math.clamp(workspace:GetServerTimeNow()-stamp,0,3)
     end
+    local function renderWorld()
+        local preview=screen=="menu" or screen=="pause"
+        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local camera=workspace.CurrentCamera
+        local pos=if preview and camera then camera.CFrame.Position elseif root then root.Position else nil
+        return tick(seconds,data.clockShift,if preview then tour.time() else nil,data.city.lights,pos)
+    end
     local function sync(left,serverTime,sentAt)
         stamp,snapshotAt=sentAt,serverTime or data.seconds
         if slotX~=spawnPosition.X then
@@ -1437,7 +1444,7 @@ local function createPanorama()
             if ok then tick,quality=result,setQuality else warn("Tsyuriz",result) end
         end
         seconds=cityTime()
-        if tick then tick(seconds,data.clockShift,if screen=="menu" or screen=="pause" then tour.time() else nil) end
+        if tick then renderWorld() end
         bedLeft=left or 0
         if screen=="ride" and previous=="walk" then chase=false end
         previous=screen
@@ -1471,7 +1478,7 @@ local function createPanorama()
         timeLabel.Visible=type(screen)=="number" and app==0
         if type(screen)=="number" then return end
         local cab,stop,waitTime
-        if tick then cab,stop,waitTime=tick(seconds,data.clockShift,if screen=="menu" or screen=="pause" then tour.time() else nil) end
+        if tick then cab,stop,waitTime=renderWorld() end
         local camera=workspace.CurrentCamera
         if not camera then return end
         if screen=="ride" then
@@ -1494,7 +1501,7 @@ local function createPanorama()
             end
         elseif screen=="sleep" then
             camera.FieldOfView=66
-            camera.CFrame=CFrame.lookAt(spawnPosition+Vector3.new(-6.3,9.3,22.4),spawnPosition+Vector3.new(-10.7,2.8,29))
+            camera.CFrame=CFrame.lookAt(spawnPosition+Vector3.new(-6.2,8.85,22.4),spawnPosition+Vector3.new(-12.2,3.55,29.3))
         end
         refresh(waitTime,stop)
     end)

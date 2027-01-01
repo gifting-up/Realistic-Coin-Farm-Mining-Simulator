@@ -62,6 +62,15 @@
       }
     },
     "ServerScriptService": {
+      "Interaction": {
+        "$path": "src/Interaction.luau"
+      },
+      "HousePower": {
+        "$path": "src/HousePower.luau"
+      },
+      "HouseShell": {
+        "$path": "src/HouseShell.luau"
+      },
       "BusinessRules": {
         "$path": "src/BusinessRules.luau"
       },

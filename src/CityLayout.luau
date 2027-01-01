@@ -91,7 +91,18 @@ function L.intersects(site,x,z,tx,tz,margin)
 end
 
 L.gate=lot("gate","clear",22,4,12,12,17)
-L.home=lot("garage","home",0,12,33,15,51)
+L.home=lot("garage","home",0,12.15,33,20.745,50.3)
+-- Внутренние границы в stud, без смещения слота. Перегородки задают
+-- и геометрию, и допустимые зоны взаимодействий, и затемнение камеры.
+L.dividers={bedroom=-3.55,bath=8.65,hall=20,garage=13}
+function L.roomAt(p)
+    if not p or math.abs(p.X)>15.5 or p.Z< -12 or p.Z>36.7 or p.Y<0.03 or p.Y>=13.5 then return nil end
+    if p.Z<L.dividers.garage then return "workshop" end
+    if p.Z<L.dividers.hall then return "hall" end
+    if p.X<L.dividers.bedroom then return "bedroom" end
+    if p.X>L.dividers.bath then return "bath" end
+    return "kitchen"
+end
 L.abbey=lot("abbey","landmark",-29.62,-102,11.556,16.506,12.6)
 L.tower=lot("tower","landmark",8,-102,8.496,30.6,8.28)
 L.piers={lot("pier","pier",-107,-37,12,1,10),lot("pier2","pier",132,-36,22,1,8)}

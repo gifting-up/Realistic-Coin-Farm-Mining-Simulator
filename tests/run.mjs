@@ -24,7 +24,7 @@ try {
   const base=modules("StoreCatalog","Farm","Route");
   const objects=test("view").split("-- RADIO_SOURCE")[0];
   const geometry=test("world").split("-- WORLD_SOURCE")[0];
-  const shared=["CityLayout","Effects","District","TransportCollision","Home","WorkshopTech","Room"];
+  const shared=["CityLayout","Effects","District","TransportCollision","Interaction","HousePower","HouseShell","Home","WorkshopTech","Room"];
   const run={
     business:()=>base+modules("BusinessRules","StoreService")+"local R=BusinessRules\n"+test("business"),
     server:()=>base+modules("StoreService")+inject(test("server"),"SERVER",sources.Server),
@@ -39,7 +39,7 @@ try {
       return modules("StoreCatalog","Farm")+inject(v,"CLIENT","local function bootClient()\n"+sources.FarmOS+"\nend bootClient()");
     },
   };
-  for (const name of ["workshop","transport","transit","city","scene"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","World","Residents")+test(name);
+  for (const name of ["workshop","transport","transit","city","scene","house"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","World","Residents")+test(name);
   run.residents=()=>objects+geometry+base+modules("CityLayout","Residents")+test("residents");
   const names=process.argv.length>2 ? process.argv.slice(2) : Object.keys(run);
   let count=0;

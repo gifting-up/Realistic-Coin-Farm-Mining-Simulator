@@ -1,6 +1,8 @@
 local CityLayout=require(game:GetService("ReplicatedStorage"):WaitForChild("CityLayout"))
 local TransportCollision=require(script.Parent.TransportCollision)
 local WorkshopTech=require(script.Parent.WorkshopTech)
+local Interaction=require(script.Parent.Interaction)
+local HousePower=require(script.Parent.HousePower)
 local Room={}
 local rgb=Color3.fromRGB
 local steel=rgb(54,73,93)
@@ -20,6 +22,8 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local offset=Vector3.new((slot-1)*path.spacing,0,0)
     CityLayout.water(offset,workspace.Terrain)
     local parent=model
+    local power=HousePower.new()
+    local interior=false
     local function decorative(b)
         b.CanCollide=false
         b.CanQuery=false
@@ -35,6 +39,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         b.Material=mat or Enum.Material.SmoothPlastic
         b.Color=c
         b.Parent=parent
+        if interior and mat==neon then power.neon("workshop",b) end
         return b
     end
     local function sign(b,text,color)
@@ -46,6 +51,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         panel.Active=false
         panel.LightInfluence=0
         panel.Parent=b
+        if interior then power.connect("workshop",panel,"LightInfluence",0,1) end
         local label=Instance.new("TextLabel")
         label.Size=UDim2.fromScale(1,1)
         label.BackgroundTransparency=1
@@ -56,16 +62,17 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         label.Parent=panel
         return label
     end
-    local function lamp(b,c,r,power)
+    local function lamp(b,c,r,brightness)
         local light=Instance.new("PointLight")
         light.Color=c
         light.Range=r
-        light.Brightness=power
+        light.Brightness=brightness
         light.Parent=b
+        if interior then power.lamp("workshop",light) end
     end
     local function strip(x,y,z,length)
         for i,c in spectrum do
-            part(x+(i-2)*length/3,y,z,length/3-0.04,0.12,0.1,c,neon)
+            part(x+(i-2)*length/3,y,z,length/3,0.12,0.1,c,neon)
         end
     end
     local targets={}
@@ -86,7 +93,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local function boardingPrompt(b,id)
         local prompt=Instance.new("ProximityPrompt")
         prompt.HoldDuration=0.55
-        prompt.RequiresLineOfSight=false
+        prompt.RequiresLineOfSight=true
         prompt.MaxActivationDistance=5
         prompt.ClickablePrompt=true
         prompt.Parent=b
@@ -156,7 +163,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local function atTerminal(player,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         return root and public[id] and (root.Position-public[id].Position).Magnitude<=8
-            and CityLayout.atCounter(id,root.Position-offset)
+            and CityLayout.atCounter(id,root.Position-offset) and Interaction.visible(player,public[id])
     end
     local function arrive(player,i)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -194,6 +201,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local threshold=id=="board" and math.abs(p.X-doorX)<=1.4 and math.abs(p.Z-stop.z)<path.car.door/2-0.45
         return (onDeck or threshold) and p.Y>path.stop.level
             and (root.Position-stop.actions[id]).Magnitude<=5.7
+            and Interaction.visible(player,nil,stop.actions[id])
     end
     local function outside(player)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -250,7 +258,8 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local target=targets[id]
         return root and target and not outside(player) and root.Position.Z>target.Position.Z
-            and (root.Position-target.Position).Magnitude<=9
+            and (root.Position-target.Position).Magnitude<=8.5
+            and CityLayout.roomAt(root.Position-offset)=="workshop" and Interaction.visible(player,target)
     end
 
     local spawn=part(0,0.05,3,3,0.1,3,steel,nil,"SpawnLocation")
@@ -272,30 +281,39 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     spawn.Duration=0
     spawn.CanCollide=false
     for _,v in spawn:GetChildren() do if v:IsA("Decal") then v:Destroy() end end
-    part(0,-3,0,33,6,27,steel).Name="Foundation"
-    for x=-14,14,4 do
-        for z=-10,10,4 do part(x,0,z,3.96,0.06,3.96,rgb(142,159,172)) end
+    interior=true
+    spawn.CanQuery=false
+    part(0,-3.015,12.15,33,5.97,50.3,steel).Name="Foundation"
+    -- Крайние плиты подрезаны по внутренним граням стен. Последний ряд
+    -- доходит до порога. Один уровень чистого пола в обеих частях дома.
+    for i=0,7 do
+        local left,right=math.max(-15.5,-16+i*4),math.min(15.5,-12+i*4)
+        for j=0,5 do
+            local a,b=-12+j*4,if j==5 then 12.5 else -8+j*4
+            local tint=if (i+j)%2==0 then rgb(142,159,172) else rgb(138,155,168)
+            part((left+right)/2,0,(a+b)/2,right-left,0.06,b-a,tint).Name="FloorTile"
+        end
     end
-    local apartment=Home.new(model,offset,interact,locale)
-    part(0,14,0,33,1,27,white)
+    part(0,0,13,31,0.06,1,steel,metal).Name="Threshold"
+    local apartment=Home.new(model,offset,interact,locale,power)
     for _,x in {-7,7} do
-        local lampBar=decorative(part(x,11.86,-3,3.6,0.12,0.68,rgb(218,227,235)))
+        part(x,12.58,-4,0.11,1.32,0.11,steel,metal)
+        local lampBar=decorative(part(x,11.86,-4,3.6,0.12,0.68,rgb(218,227,235),neon))
         lampBar.Name="WorkshopLight"
         lamp(lampBar,rgb(229,240,255),13.5,0.48)
     end
-    part(-16,7,0,1,14,26,white)
-    part(-15.45,2,0,0.15,4,26,steel)
+    part(-15.44,2,0.25,0.12,3.94,24.5,steel)
     for i,c in spectrum do
-        part(-15.4,4,(i-2)*8.5,0.16,0.12,8.45,c,neon)
-        part(15.43,12.51,(i-2)*8.5,0.2,0.12,8.45,c,neon)
+        part(-15.4,4.03,0.25+(i-2)*24.5/3,0.2,0.12,24.5/3,c,neon)
+        part(15.4,12.51,0.25+(i-2)*24.5/3,0.2,0.12,24.5/3,c,neon)
         -- Рельсы под потолком и разметка мастерской
         part(0,13,(i-2)*8,31,0.35,0.32,steel,metal)
-        part(0,12.8,(i-2)*8,24,0.06,0.12,c,neon)
-        part((i-2)*6,0.045,-5.7,5.9,0.02,0.09,c)
+        part(0,12.795,(i-2)*8,24,0.06,0.12,c,neon)
+        part((i-2)*6,0.1,-5.7,6,0.02,0.09,c)
     end
     for _,x in {-8,8} do
         part(x,13.4,0,1,0.2,19,steel)
-        part(x,13.25,0,0.6,0.12,18,white,neon)
+        part(x,13.24,0,0.6,0.12,18,white,neon)
     end
 
     -- Проём и механизм ворот собираются в Home.
@@ -327,7 +345,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         if not entry or not root or outside(player) then return false end
         local delta=root.Position-entry.carton.Position
-        return delta.X>0.95 and delta.Magnitude<=7.5
+        return delta.X>0.95 and (root.Position-entry.face).Magnitude<=7.5
+            and CityLayout.roomAt(root.Position-offset)=="workshop"
+            and Interaction.visible(player,entry.carton,entry.face)
     end
     local wraps={gear=blue,cpu=green,gpu=red,ram=green,psu=red}
     local function pack(product,index)
@@ -359,11 +379,16 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         prompt.Exclusivity=Enum.ProximityPromptExclusivity.OnePerButton
         prompt.ObjectText=product.name
         prompt.HoldDuration=0.72
-        prompt.RequiresLineOfSight=false
+        prompt.RequiresLineOfSight=true
         prompt.MaxActivationDistance=7
         prompt.ClickablePrompt=true
         prompt.UIOffset=Vector2.new(0,-72)
-        prompt.Parent=carton
+        -- Луч к центру верхней коробки мог упираться в край полки.
+        local face=Instance.new("Attachment")
+        face.Name="ParcelFace"
+        face.Position=Vector3.new(1.16,0,0)
+        face.Parent=carton
+        prompt.Parent=face
         local function open(visitor)
             if prompt.Enabled and deliveries[sku] and deliveries[sku].carton==carton and nearBox(visitor,sku) then
                 unpackItem(visitor,sku)
@@ -372,7 +397,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         prompt.Triggered:Connect(open)
         parcel.Parent=shelf
         parent=model
-        return {model=parcel,carton=carton,prompt=prompt,label=label}
+        return {model=parcel,carton=carton,face=carton.Position+face.Position,prompt=prompt,label=label}
     end
     local function updateDeliveries(data)
         local ru=isRussian(data)
@@ -400,14 +425,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     end
     parent=model
 
-    -- Вид из окна. Разные фасады и узкие вертикальные рамы.
-    part(0,1.9,-12.5,32,3.8,1,steel)
-    part(0,12.4,-12.5,32,3.2,1,steel)
-    part(0,7.3,-12.5,32,7,0.24,blue).Transparency=0.88
-    part(0,3.9,-12,32,0.22,1,white)
-    for x=-15,15,5 do part(x,7.3,-12.2,0.25,7,0.42,dark) end
-    strip(0,11,-11.92,30)
-    local updateEquipment=WorkshopTech.workshop(model,offset)
+    -- Оконный проём и наружная часть рамы заданы в HouseShell.
+    part(0,3.89,-11.78,30.6,0.18,0.44,white)
+    strip(0,11,-11.95,30)
+    local updateEquipment=WorkshopTech.workshop(model,offset,power)
     local stations={}
     local models={}
     local function install(i)
@@ -448,10 +469,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local function addDesk()
             part(x,3,-9.6,8.5,0.35,4.35,if main then wood else rgb(91,91,93),Enum.Material.Wood).Name="Desk"
             for _,dx in {-3.8,3.8} do
-                part(x+dx,1.5,-9.6,0.28,3,4,graphite,metal)
-                part(x+dx,0.13,-9.6,0.48,0.17,4.1,rubber)
+                part(x+dx,1.5425,-9.6,0.28,2.565,4,graphite,metal)
+                part(x+dx,0.175,-9.6,0.48,0.17,4.1,rubber)
             end
-            if main then strip(x,2.73,-7.55,8.45) end
+            if main then strip(x,2.765,-7.55,8.45) end
             part(x,0.06,-8.05,8.45,0.06,5.8,dark)
             detail("DeskMat",x+1.23,3.19,-8.68,5.68,0.026,2.22,if main then dark else rubber,Enum.Material.Fabric)
             detail("DeskEdge",x,3.01,-7.407,8.48,0.187,0.041,if main then rgb(164,103,54) else graphite,Enum.Material.Wood)
@@ -469,11 +490,11 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             local seatX=x+0.9
             local cushion=if premium then rgb(38,109,117) elseif main then steel else graphite
             local fabric=Enum.Material.Fabric
-            local seat=part(seatX,1.78,-5.67,2.1,0.36,1.94,cushion,fabric,"Seat")
+            local seat=part(seatX,1.86,-5.67,2.22,0.4,2.12,cushion,fabric,"Seat")
             seat.Name="DeskChair"
             chairModel.PrimaryPart=seat
-            detail("SeatPan",seatX,1.52,-5.67,2.05,0.16,1.91,rubber)
-            detail("SeatPost",seatX,0.99,-5.67,0.34,0.90,0.34,silver,metal)
+            detail("SeatPan",seatX,1.56,-5.67,2.17,0.2,2.06,rubber)
+            detail("SeatPost",seatX,1,-5.67,0.34,0.92,0.34,silver,metal)
             for k=0,4 do
                 local angle=k*math.pi*2/5
                 local dx,dz=math.sin(angle),math.cos(angle)
@@ -481,16 +502,16 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 detail("Caster",seatX+dx,0.24,-5.67+dz,0.22,0.3,0.3,rubber).Shape=Enum.PartType.Cylinder
             end
             local high=premium or not main
-            local h=if high then 2.67 else 2.21
-            detail("Backrest",seatX,1.55+h/2,-4.55,2.06,h,0.30,cushion,fabric)
+            local h=if high then 3.04 else 2.62
+            detail("Backrest",seatX,1.65+h/2,-4.55,2.06,h,0.30,cushion,fabric)
             detail("Lumbar",seatX,2.53,-4.77,1.79,0.8,0.14,cushion,fabric)
-            if high then detail("Headrest",seatX,4.52,-4.59,1.55,0.6,0.38,cushion,fabric) end
+            if high then detail("Headrest",seatX,4.99,-4.59,1.55,0.6,0.38,cushion,fabric) end
             for _,dir in {-1,1} do
-                detail("Stitch",seatX+dir*0.92,1.55+h/2,-4.708,0.024,h-0.15,0.016,if premium then blue else silver,fabric)
-                detail("ArmPost",seatX+dir*1.12,2.04,-5.53,0.14,1.12,0.24,graphite,metal)
-                detail("Armrest",seatX+dir*1.12,2.68,-5.58,0.29,0.16,1.33,rubber,fabric)
+                detail("Stitch",seatX+dir*0.92,1.65+h/2,-4.708,0.024,h-0.15,0.016,if premium then blue else silver,fabric)
+                detail("ArmPost",seatX+dir*1.2,2.04,-5.53,0.14,1.12,0.24,graphite,metal)
+                detail("Armrest",seatX+dir*1.2,2.68,-5.58,0.29,0.16,1.33,rubber,fabric)
             end
-            detail("LiftHandle",seatX+0.56,1.34,-5.57,0.9,0.095,0.14,graphite)
+            detail("LiftHandle",seatX+0.62,1.34,-5.57,0.9,0.095,0.14,graphite)
             detail("LiftGrip",seatX+1.12,1.34,-5.57,0.27,0.15,0.21,rubber)
             for _,b in chairModel:GetChildren() do
                 if b~=seat then Home.attach(seat,b) end
@@ -511,7 +532,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             local shield=detail("DisplayShell",mx,cy,-10.835,width*0.86,height*0.79,0.18,trim,metal)
             WorkshopTech.grid(shield,Enum.NormalId.Front,20,7,rubber,"|")
             detail("DisplayLine",mx,cy+height/2+bezel*0.55,-10.449,width,0.027,0.025,trim,metal)
-            detail("MonitorChin",mx,4.15,-10.42,width+2*bezel,0.22,0.12,graphite)
+            detail("MonitorChin",mx,4.15,-10.4,width+2*bezel,0.22,0.12,graphite)
             for j=1,4 do
                 detail("MonitorButton",mx+width/2-0.18-j*0.14,4.14,-10.345,0.08,0.04,0.04,silver)
             end
@@ -575,7 +596,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             detail("MouseCableBoot",mouse,3.26,-9.048,0.103,0.099,0.212,rubber)
             detail("DPI",mouse,3.55,-8.51,0.081,0.046,0.13,if main then blue else silver)
             for k=0,1 do
-                detail("ThumbKey",mouse-0.321,3.372,-8.543+k*0.21,0.074,0.07,0.168,silver)
+                detail("ThumbKey",mouse-0.321,3.382,-8.543+k*0.21,0.074,0.07,0.168,silver)
             end
             detail("Mouse",mouse,3.349,-8.49,0.66,0.098,1.15,graphite)
             for _,side in {-1,1} do
@@ -605,7 +626,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             component("SidePanel",0.045,5.51,0,0.09,4.66,4.01,trim)
             for _,k in {-1,1} do
                 component("RoofRail",1.14+0.957*k,7.76,0,0.185,0.16,4.01,trim)
-                component("RoofEnd",1.14,7.76,1.89*k,1.73,0.16,0.23,trim)
+                component("RoofEnd",1.14,7.76,1.89*k,1.729,0.16,0.23,trim)
                 component("EndPlate",1.14,5.51,k*1.95,2.1,4.34,0.11,if k==1 then graphite else trim)
                 component("Seal",2.22,5.51,k*1.9,0.06,4.34,0.19,rubber)
                 component("GlassEdge",2.224,5.51+k*2.18,0,0.04,0.044,3.8,blue)
@@ -689,7 +710,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 component("DIMMContacts",0.54,6.37,z+0.096,0.032,1.255,0.018,copper)
                 component("DIMMStrip",0.852,6.37,z+0.092,0.071,1.29,0.021,if id then silver else ivory)
                 for k=1,4 do component("MemoryChip",0.89,5.675+k*0.265,z,0.032,0.17,0.14,rubber) end
-                for _,y in {5.56,7.18} do component("Latch",0.418,y,z,0.25,0.11,0.18,silver) end
+                for _,y in {5.56,7.18} do component("Latch",0.476,y,z,0.181,0.11,0.18,silver) end
             end
         end
         function builders.gpu(id)

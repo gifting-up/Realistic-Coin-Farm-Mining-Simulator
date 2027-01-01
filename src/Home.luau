@@ -1,5 +1,8 @@
 -- Апартаменты и механизмы. Каждая подвижная створка вращается вокруг своей оси.
 local StoreCatalog=require(game:GetService("ReplicatedStorage"):WaitForChild("StoreCatalog"))
+local CityLayout=require(game:GetService("ReplicatedStorage"):WaitForChild("CityLayout"))
+local HouseShell=require(script.Parent.HouseShell)
+local Interaction=require(script.Parent.Interaction)
 local Home={}
 local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
 local rgb=Color3.fromRGB
@@ -22,7 +25,7 @@ function Home.attach(base,b)
     b.Massless=true
     b.Anchored=false
 end
-function Home.new(parent,origin,action,locale)
+function Home.new(parent,origin,action,locale,power)
     local home=model("Apartment",parent)
     local room=home
     local assembly
@@ -41,7 +44,9 @@ function Home.new(parent,origin,action,locale)
         b.Parent=assembly or room
         if assembly then
             if assembly.PrimaryPart then
-                if kind~="Seat" then b.CanCollide=false end
+                if kind~="Seat" then
+                    b.CanCollide,b.CanTouch,b.CanQuery=false,false,false
+                end
                 Home.attach(assembly.PrimaryPart,b)
             else assembly.PrimaryPart=b end
         end
@@ -68,11 +73,12 @@ function Home.new(parent,origin,action,locale)
         p.Name=id.."Prompt"
         p.Enabled=true
         p.ObjectText=""
-        p.RequiresLineOfSight=id~="door" and id~="street" and id~="garage" and id~="sleep" and id~="alarm"
+        p.RequiresLineOfSight=true
         p.MaxActivationDistance=range
         p.HoldDuration=hold
         p.ClickablePrompt=true
         p.Triggered:Connect(function(visitor) action(visitor,id) end)
+        b.CanQuery=true
         p.Parent=b
         targets[id]=b
         prompts[id]=p
@@ -87,34 +93,40 @@ function Home.new(parent,origin,action,locale)
         zones[id]={ru,en}
         return prompt
     end
-    local function stripLight(b,range,brightness,color)
+    local function stripLight(b,range,brightness,color,id)
         local l=Instance.new("PointLight")
         l.Shadows=false
         l.Color=color
         l.Range=range
         l.Brightness=brightness
         l.Parent=b
+        if id then
+            power.lamp(id,l)
+            power.neon(id,b)
+        end
         return l
     end
     local function light(id,x,z,sx,sz)
-        group("Fixture")
-        local ceiling=part("Pendant",x,10.6,z,2.4,0.28,1.3,rgb(192,168,128))
-        part("Cord",x,11.77,z,0.08,2.06,0.08,slate)
-        group()
-        local lamp=Instance.new("PointLight")
-        lamp.Brightness=0.68
-        lamp.Range=13
-        lamp.Color=rgb(255,230,202)
-        lamp.Shadows=false
-        lamp.Enabled=true
-        lamp.Parent=ceiling
-        local switch=part("Switch",sx,4,sz,0.55,0.72,0.15,teal,metal)
-        switch.Name=id.."Switch"
-        switch.CFrame=cf(origin+v(sx,4,sz))
-        switch.CanCollide=false
-        switch.CanTouch=false
-        lights[id]=lamp
-        trigger(switch,id,3.8,0.2)
+        if id~="workshop" then
+            group("Fixture")
+            local ceiling=part("Pendant",x,10.6,z,3.2,0.28,1.54,rgb(238,212,176))
+            part("Cord",x,12.12,z,0.095,2.76,0.095,slate)
+            group()
+            stripLight(ceiling,13,0.68,rgb(255,230,202),id)
+        end
+        local switch=part(id.."Switch",sx,4,sz,0.72,0.95,0.15,teal,metal)
+        switch.CanCollide,switch.CanTouch=false,false
+        lights[id]=switch
+        trigger(switch,id,4.6,0.2)
+    end
+    -- У каждой кнопки своё положение и свой идентификатор для проверки стороны.
+    local opposite={door="doorHall",street="streetOutside",garage="garageOutside"}
+    local primary={doorHall="door",streetOutside="street",garageOutside="garage"}
+    local function button(name,id,x,z,side,range,hold)
+        local b=part(name,x,4,z,if side then 0.18 else 0.82,1,if side then 0.82 else 0.18,teal,metal)
+        b.CanCollide,b.CanTouch=false,false
+        trigger(b,id,range,hold)
+        return b
     end
     local function hinge(id,leaf,dx,dy,degrees,seconds,depth)
         local center=leaf.Position
@@ -124,76 +136,24 @@ function Home.new(parent,origin,action,locale)
             return pivot*rot(if dy~=0 then a else 0,if dx~=0 then a else 0,0)*cf(-dx,-dy,-(depth or 0))
         end}
     end
+    room=model("HouseExterior",home)
+    local finishWalls=HouseShell.build(part,stripLight)
+    local plaster,terra=rgb(223,214,195),rgb(149,76,58)
     room=model("Entryway",home)
     for _,side in {-1,1} do
-        part("GarageWall",side*9.5,7,13,13,14,1,slate,Enum.Material.Brick)
-        part("Frame",side*2.9,4.5,13,0.2,9,1,oak,wood)
-        part("DoorStop",side*2.74,4.45,12.9,0.12,8.9,0.16,oak,wood)
+        part("GarageWall",side*9.25,6.765,13,12.5,13.47,1,slate,Enum.Material.Brick)
+        part("Frame",side*2.9,4.515,13,0.2,8.97,1,oak,wood)
+        part("DoorStop",side*2.74,4.455,12.9,0.12,8.85,0.16,oak,wood)
     end
-    local finishWall=part("FinishWall",15.75,6.6,25,0.5,13.2,24,rgb(223,214,195))
-    part("HallWall",-15.75,6.6,13.6,0.5,13.2,1.2,ivory)
-    part("HallWall",-15.75,6.6,28.2,0.5,13.2,17.6,ivory)
-    part("StreetHeader",-15.75,11.1,16.8,0.5,4.2,5.2,ivory)
-    part("Lintel",0,11.5,13,6,5,1,slate)
+    part("Lintel",0,11.25,13,6,4.5,1,slate)
     part("DoorHeader",0,8.94,13,5.6,0.12,1,oak,wood)
-    local finishFloor=part("FinishFloor",0,-0.27,25.15,32,0.6,24,rgb(168,126,86),wood)
-    -- Секции заднего фасада с настоящими оконными проёмами и кирпичным цоколем.
-    local brick=Enum.Material.Brick
-    local plaster=rgb(223,214,195)
-    local terra=rgb(149,76,58)
-    part("PlinthBrick",0,1.1,37,32,2.2,0.6,terra,brick)
-    part("BackWall",0,3.8,37,32,3.2,0.6,plaster)
-    part("BackWall",0,11.18,37,32,3.56,0.6,plaster)
-    local edge=-16
-    for _,x in {-10.3,-0.7,12.1} do
-        local left=x-2.52
-        part("WindowPier",(left+edge)/2,7.4,37,left-edge,4,0.6,plaster)
-        edge=x+2.52
-        local glass=part("ApartmentWindow",x,7.4,37,5.04,4,0.12,rgb(149,203,219),Enum.Material.Glass)
-        glass.Transparency=if x>10 then 0.19 else 0.71
-        for _,k in {-1,0,1} do part("WindowMullion",x+2.45*k,7.4,37,0.14,4,0.52,slate,metal) end
-        for _,k in {-1,1} do part("WindowTrim",x,7.4+1.93*k,37,5.04,0.14,0.54,slate,metal) end
-        part("WindowSill",x,5.31,37.34,5.51,0.15,0.46,oak,wood)
-    end
-    part("WindowPier",(edge+16)/2,7.4,37,16-edge,4,0.6,plaster)
-    part("Roof",0,13.12,25,32,0.65,24,ivory)
-    part("Runner",0,0.065,16.9,27,0.05,3.8,teal,fabric)
-    -- Два ската над мастерской и домом, заделка фронтонов от общей линии карниза.
-    room=model("HouseExterior",home)
-    do
-        local rise,run=5.8,25.25
-        local slope=math.atan(rise/run)
-        local span=math.sqrt(rise^2+run^2)
-        part("Cornice",0,13.93,25.45,32,1.04,23.9,plaster)
-        for _,side in {-1,1} do
-            local angle=math.deg(slope)*side
-            local roof=part("RoofSlope",0,14.53+rise/2,11.95+side*run/2,34.2,0.31,span+1.2,terra,brick,nil,v(angle,0,0))
-            roof.CanCollide=false
-            for j=1,5 do
-                local t=j/5
-                local y=14.75+rise*(1-t)
-                part("TileBand",0,y,11.95+side*run*t,34.22,0.16,0.14,rgb(121,60,46),brick,nil,v(angle,0,0)).CanCollide=false
-            end
-            for _,endSide in {-1,1} do
-                part("HouseGable",endSide*15.8,14.48+rise/2,11.95+side*run/2,0.4,rise,run,plaster,brick,
-                    "WedgePart",v(0,if side==-1 then 0 else 180,0))
-            end
-            part("RainGutter",0,14.29,11.95+side*(run+0.69),34.2,0.29,0.23,coal,metal)
-            part("SideBrick",side*16.52,1.26,-7.7,0.065,2.5,10.15,terra,brick)
-            part("SidePlaster",side*16.52,8.24,-7.7,0.065,11.43,10.15,plaster)
-        end
-        part("RidgeTile",0,20.47,11.95,34.31,0.36,0.49,terra,brick)
-        part("GateTrim",16.56,11.76,4,0.16,0.27,13.3,slate,metal)
-        for _,z in {-2.83,10.87} do
-            local sconce=part("GateSconce",16.68,8.74,z,0.36,1.24,0.4,slate,metal)
-            stripLight(sconce,11,0.34,rgb(255,215,159))
-        end
-    end
+    local finishFloor=part("FinishFloor",0,-0.27,25.1,31,0.6,23.2,rgb(168,126,86),wood)
+    part("Runner",0,0.055,16.9,27,0.05,3.8,teal,fabric)
     room=home
     group("Entrance")
     local door=part("OakDoor",0,4.455,12.66,5.6,8.85,0.32,oak,wood)
     for _,side in {-1,1} do
-        part("Grip",2.18,4,12.66+side*0.24,0.2,1.5,0.16,slate,metal)
+        part("Grip",2.18,4,12.66+side*0.21,0.2,1.5,0.10,slate,metal)
     end
     group()
     for _,y in {0.6,2.7,6.2,8.28} do
@@ -201,13 +161,14 @@ function Home.new(parent,origin,action,locale)
         pin.Shape=Enum.PartType.Cylinder
         pin.CanCollide=false
     end
-    trigger(part("DoorControl",-2.96,4,12.94,0.24,0.6,1.18,silver,metal),"door",6.4,0.45)
+    button("DoorControl","door",3.76,12.41,false,6.4,0.45)
+    button("DoorControlHall","doorHall",3.76,13.59,false,6.4,0.45)
     hinge("door",door,-2.8,0,90,0.82,-0.16)
     -- Сторона петель в коридоре. Обе двери идут к входящему игроку.
     group("StreetEntrance")
-    local street=part("StreetDoor",-15.65,4.515,16.8,0.3,8.95,5.2,teal,metal)
+    local street=part("StreetDoor",-15.65,4.53,16.8,0.3,9,5.6,teal,metal)
     for _,side in {-1,1} do
-        part("StreetGrip",-15.65+side*0.25,4,18.86,0.2,1.4,0.16,silver,metal)
+        part("StreetGrip",-15.65+side*0.21,4,18.86,0.12,1.4,0.16,silver,metal)
         part("StreetPanel",-15.65+side*0.17,6.92,16.8,0.04,2.52,4.32,slate,metal)
         for k=-1,1 do
             part("StreetPane",-15.65+side*0.20,6.92,16.8+1.36*k,0.04,2.17,1.16,rgb(118,156,169),Enum.Material.Glass)
@@ -215,24 +176,31 @@ function Home.new(parent,origin,action,locale)
     end
     group()
     for _,y in {0.66,2.74,6.23,8.31} do
-        local pin=part("StreetPin",-15.5,y,14.2,0.52,0.16,0.16,silver,metal,nil,v(0,0,90))
+        local pin=part("StreetPin",-15.5,y,14,0.52,0.16,0.16,silver,metal,nil,v(0,0,90))
         pin.Shape=Enum.PartType.Cylinder
         pin.CanCollide=false
     end
-    trigger(part("StreetButton",-15.75,4,19.65,0.72,0.64,0.29,silver,metal),"street",6.5,0.42)
-    hinge("street",street,0.15,0,90,0.8,-2.6)
+    button("StreetButton","street",-14.76,19.685,false,6.5,0.42)
+    button("StreetButtonOutside","streetOutside",-16.59,20.44,true,6.5,0.42)
+    hinge("street",street,0.15,0,90,0.8,-2.8)
 
     -- Полотно на роликах. Секция идёт вверх, затем по дуге под потолок.
     room=model("Shutter",home)
-    part("SideWall",16,7,-7.75,1,14,10.5,ivory)
-    part("SideWall",16,7,11.75,1,14,2.5,ivory)
-    part("GateHeader",16,12,4,1,4,13,ivory)
+    part("GateSeal",15.42,10.13,4,0.16,0.2,13,coal)
+    part("GateSill",16,0,4,1,0.06,13,slate,metal)
+    part("PorchSill",-16,0,16.8,1,0.06,5.6,slate,metal)
     for _,z in {-2.65,10.65} do
-        part("Guide",15.23,5,z,0.54,10,0.3,slate,metal)
-        part("OverheadRail",10.35,11.76,z,9.5,0.21,0.3,silver,metal)
+        part("Guide",15.23,5.03,z,0.54,10,0.3,slate,metal)
+        part("OverheadRail",10.35,11.79,z,9.5,0.21,0.3,silver,metal)
+        for _,x in {6,13.55} do part("TrackHanger",x,12.6975,z,0.12,1.605,0.16,coal,metal) end
+        for n=1,6 do
+            local a=(n-0.5)*math.pi/12
+            part("TrackBend",13.6+1.76*math.cos(a),10.03+1.76*math.sin(a),z,
+                0.18,0.47,0.23,silver,metal,nil,v(0,0,math.deg(a)))
+        end
     end
-    local control=part("GateButton",15.94,4,11.28,1.32,0.76,0.57,teal,metal)
-    trigger(control,"garage",7.5,0.6)
+    local control=button("GateButton","garage",15.41,11.55,true,7.5,0.6)
+    button("GateButtonOutside","garageOutside",16.59,11.55,true,7.5,0.6)
     local rattle=Instance.new("Sound")
     rattle.Name="RollerSound"
     rattle.SoundId="rbxasset://sounds/action_footsteps_plastic.mp3"
@@ -247,7 +215,7 @@ function Home.new(parent,origin,action,locale)
     for i=1,10 do
         local window=i==8
         local trim=if window then rgb(120,169,186) elseif i==1 then slate else rgb(105,124,141)
-        local panel=part(if i==1 then "GarageDoor" else "GateSlat",15.36,i-0.5,4,0.19,0.985,12.94,trim,
+        local panel=part(if i==1 then "GarageDoor" else "GateSlat",15.36,i-0.47,4,0.19,1,13,trim,
             if window then Enum.Material.Glass else metal)
         if window then panel.Transparency=0.37 end
         slats[i]=panel
@@ -256,6 +224,7 @@ function Home.new(parent,origin,action,locale)
     local clearance=part("GateClearance",15.57,4,4,0.12,8,12.95,slate)
     clearance.Transparency=1
     clearance.CanTouch=false
+    clearance.CanCollide=true
     local gate={leaf=slats[1],phase=0,open=false,duration=2.4}
     doors.garage=gate
     function gate.block(value)
@@ -264,60 +233,72 @@ function Home.new(parent,origin,action,locale)
     function gate.apply(t)
         local radius=1.76
         local roll=10.95*t*t*(3-2*t)
-        clearance.CanCollide=roll<7.6
-        for n,b in slats do
-            local y=n-0.5+roll
+        clearance.CanCollide=roll<7.6 and (not gate.open or clearance.CanCollide)
+        clearance.CanQuery=clearance.CanCollide
+        -- Концы соседних секций лежат на одной точке направляющей.
+        local function track(y)
             local a=math.clamp((y-10)/radius,0,math.pi/2)
-            local x=15.36-radius*(1-math.cos(a))-math.max(0,y-10-radius*math.pi/2)
-            b.CFrame=cf(origin+v(x,math.min(y,10)+radius*math.sin(a),4))*rot(0,0,a)
+            return 15.36-radius*(1-math.cos(a))-math.max(0,y-10-radius*math.pi/2),
+                0.03+math.min(y,10)+radius*math.sin(a)
+        end
+        local x0,y0=track(roll)
+        for n,b in slats do
+            local x1,y1=track(n+roll)
+            local a=math.atan2(x0-x1,y1-y0)
+            b.CFrame=cf(origin+v((x0+x1)/2,(y0+y1)/2,4))*rot(0,0,a)
+            x0,y0=x1,y1
         end
     end
     room=model("WorkshopWall",home)
-    part("ServiceBench",-8.7,2.95,11.34,7.5,0.3,2.2,oak,wood)
+    part("ServiceBench",-8.7,3.14,11.25,7.9,0.32,2.5,oak,wood)
     for _,x in {-11.43,-5.97} do
-        part("ToolCabinet",x,1.49,11.49,1.83,2.62,1.9,slate,metal)
-        for j=1,3 do part("DrawerPull",x,j*0.79,10.46,1.31,0.09,0.14,silver,metal) end
+        part("ToolCabinet",x,1.505,11.35,2.05,2.95,2.2,slate,metal)
+        for j=1,3 do part("DrawerPull",x,j*0.86,10.18,1.31,0.09,0.14,silver,metal) end
     end
-    local glow=part("WorkbenchBar",-8.7,4.63,12.02,6.8,0.085,0.32,rgb(246,219,182))
-    stripLight(glow,8,0.48,rgb(255,222,192))
-    part("CollectibleShelf",-14.43,3.81,-2.86,2.02,0.2,6.72,oak,wood)
+    local glow=part("WorkbenchBar",-8.7,4.63,12.34,7.2,0.12,0.32,rgb(246,219,182))
+    stripLight(glow,8,0.48,rgb(255,222,192),"workshop")
+    light("workshop",0,0,6.25,12.425)
+    part("CollectibleShelf",-14.37,3.81,-2.86,2.02,0.2,6.72,oak,wood)
     for _,z in {-5.6,-0.21} do
-        part("Bracket",-14.56,3.57,z,1.82,0.24,0.18,coal,metal)
+        part("Bracket",-14.5,3.59,z,1.76,0.24,0.18,coal,metal)
     end
-    local collection=part("ShelfControl",-13.42,3.54,-2.86,0.12,0.47,0.96,teal,metal)
+    local collection=part("ShelfControl",-13.29,3.67,-2.86,0.14,0.62,1.06,teal,metal)
     zone(collection,"shelf","Полка миниатюр","Miniature shelf",5)
     room=home
     light("hall",-1,17,-6,13.575)
-    for _,x in {-4,8.8} do part("Partition",x,6.5,28.5,0.4,13,17,ivory) end
-    for _,p in {{-13.9,3.2},{-5.45,2.9},{-2.55,3.1},{6.5,4.6},{9.26,0.72},{15.15,0.7}} do
-        part("HallPartition",p[1],4.6,20,p[2],9.2,0.45,ivory)
+    for _,x in {CityLayout.dividers.bedroom,CityLayout.dividers.bath} do
+        part("Partition",x,6.765,28.4625,0.4,13.47,16.475,ivory)
     end
-    part("Header",0,10.96,20,31,3.75,0.46,ivory)
+    -- Входы 5,4 / 5,5 / 5,3. Проход на кухню справа от обеденной группы.
+    for _,span in {{-15.5,-12.3},{-6.9,2.4},{7.9,9.8},{15.1,15.5}} do
+        part("HallPartition",(span[1]+span[2])/2,4.615,20,span[2]-span[1],9.17,0.45,ivory)
+    end
+    part("Header",0,11.35,20,31,4.3,0.45,ivory)
     room=model("Bedroom",home)
     light("bedroom",-10,29,-6.25,20.3)
-    part("Wardrobe",-14.57,4.34,23.84,1.8,8.59,6.34,oak,wood)
-    for _,z in {22.33,25.36} do
-        part("WardrobeLeaf",-13.59,4.34,z,0.14,8.12,2.96,plaster)
-        part("WardrobeHandle",-13.44,4.2,23.85+(if z<23 then -0.22 else 0.22),0.14,1.95,0.085,coal,metal)
+    part("Wardrobe",-14.49,4.53,23.425,2.02,9,6.4,oak,wood)
+    for _,side in {-1,1} do
+        part("WardrobeLeaf",-13.40,4.53,23.425+side*1.54,0.16,8.74,3.08,plaster)
+        part("WardrobeHandle",-13.235,4.2,23.425+side*0.26,0.17,2.1,0.12,coal,metal)
     end
-    local closet=part("WardrobeButton",-13.4,5.74,23.86,0.1,0.53,0.61,teal,metal)
-    zone(closet,"wardrobe","Гардероб","Wardrobe",5)
+    local closet=part("WardrobeButton",-13.26,5.94,23.425,0.12,0.73,0.8,teal,metal)
+    zone(closet,"wardrobe","Гардероб","Wardrobe",5.5)
     group("BedFrame")
-    part("Bed",-10.7,0.79,32,6.3,1.5,8,oak,wood)
-    part("Headboard",-10.7,2.28,36,6.4,4.5,0.36,teal,fabric)
-    part("Mattress",-10.7,1.94,31.9,6.18,0.8,7.8,ivory,fabric).CanCollide=true
-    local blanket=part("Quilt",-10.7,2.48,30.85,6.3,0.34,5.65,rgb(83,152,156),fabric)
-    for _,x in {-12.15,-9.25} do part("Pillow",x,2.59,34.8,2.72,0.55,1.56,ivory,fabric) end
-    trigger(blanket,"sleep",6.6,1.25)
+    part("Bed",-12.2,0.84,31.9,6.6,1.62,8.8,oak,wood)
+    part("Headboard",-12.2,2.53,36.5,6.6,5,0.4,teal,fabric).CanCollide=true
+    part("Mattress",-12.2,2.10,31.95,6.52,0.9,8.7,ivory,fabric).CanCollide=true
+    local blanket=part("Quilt",-12.2,2.74,30.77,6.58,0.38,6.34,rgb(83,152,156),fabric)
+    for _,x in {-13.78,-10.62} do part("Pillow",x,2.88,35.12,3,0.66,1.84,ivory,fabric) end
+    trigger(blanket,"sleep",7.2,1.25)
     group("Nightstand")
-    part("Bedside",-6,1.42,34.95,2.4,2.8,2.3,oak,wood)
-    local alarm=part("AlarmClock",-6,3.25,34.6,1.87,0.86,0.67,slate,metal)
-    part("Snooze",-6,3.73,34.61,0.89,0.1,0.31,teal)
+    part("Bedside",-7.55,1.51,35.5,2.7,2.96,2.4,oak,wood)
+    local alarm=part("AlarmClock",-7.55,3.55,35.03,2.28,1.12,0.85,slate,metal)
+    part("Snooze",-7.55,4.18,35.03,1.06,0.14,0.41,teal)
     local display=label(alarm,"07:00")
-    trigger(alarm,"alarm",4.4,0.35)
+    trigger(alarm,"alarm",5.4,0.35)
     group()
     room=model("Kitchen",home)
-    light("kitchen",2,29,5.4,20.3)
+    light("kitchen",2,29,1.72,20.3)
     -- Чаша собрана из дна и бортиков. Сверху остаётся полость до металлического слива.
     local function basin(x,z,w,d,bathroom)
         local function piece(id,u,y,f,width,h,depth,c,material,tilt)
@@ -351,9 +332,15 @@ function Home.new(parent,origin,action,locale)
         piece("Aerator",0,4.32,back-2*radius,0.18,0.2,0.18,slate,metal)
     end
     group("Sink")
-    part("Cupboard",-1.56,1.535,35,3.72,3.01,3.1,teal)
-    part("Pull",-1.56,2.5,33.38,1.2,0.1,0.16,slate,metal)
-    basin(-1.56,35,3.83,3.2,false)
+    part("Cupboard",-1.415,1.535,35.08,3.87,3.01,3.24,teal)
+    part("Pull",-1.415,2.5,33.38,1.48,0.1,0.16,slate,metal)
+    basin(-1.415,35.06,3.87,3.28,false)
+    group()
+    part("RangeSpacer",4.315,1.75,35.05,0.47,3.44,3.3,slate,metal)
+    part("RangeDuct",2.3,1.75,36.63,3.56,3.44,0.14,slate,metal)
+    part("FridgeDuct",6.29,4.03,36.6225,3.48,8,0.155,slate,metal)
+    part("FridgeReturn",8.24,4.03,35.05,0.42,8,3.3,slate,metal)
+    part("FridgeKick",6.29,0.14,33.55,3.48,0.22,0.31,coal,metal)
     local kitchen=room
     room=model("Range",kitchen)
     group("Cooker")
@@ -366,7 +353,7 @@ function Home.new(parent,origin,action,locale)
             part("OvenGuide",2.3+side*1.47,y,34.92,0.2,0.06,2.61,silver,metal)
         end
     end
-    for i=-4,4 do part("OvenGrate",2.3+i*0.32,1.3,34.92,0.055,0.06,2.6,silver,metal) end
+    for i=-4,4 do part("OvenGrate",2.3+i*0.32,1.3,34.92,0.055,0.06,2.55,silver,metal) end
     for _,z in {33.61,36.23} do part("RackRail",2.3,1.3,z,2.83,0.06,0.07,silver,metal) end
     part("BakingTray",2.3,1.415,34.92,2.88,0.11,2.57,rgb(70,80,87),metal)
     part("TrayLip",2.3,1.525,33.66,2.88,0.11,0.05,silver,metal)
@@ -385,19 +372,19 @@ function Home.new(parent,origin,action,locale)
     local timer=part("TimerButton",2.3,3.09,33.22,0.68,0.23,0.12,teal)
     zone(timer,"cooking","Выпечка","Baking",5,Enum.KeyCode.R)
     group("OvenDoor")
-    local oven=part("OvenGlass",2.3,1.58,33.31,2.92,1.78,0.09,slate,Enum.Material.Glass)
+    local oven=part("OvenGlass",2.3,1.59,33.335,3.08,1.8,0.09,slate,Enum.Material.Glass)
     oven.Transparency=0.55
     for _,side in {-1,1} do
-        part("OvenUpright",2.3+side*1.58,1.58,33.31,0.24,1.78,0.21,silver,metal)
-        part("OvenEdge",2.3,1.58+side*1.01,33.31,3.4,0.24,0.21,silver,metal)
+        part("OvenUpright",2.3+side*1.66,1.59,33.335,0.24,1.8,0.21,silver,metal)
+        part("OvenEdge",2.3,1.59+side*1.02,33.335,3.56,0.24,0.21,silver,metal)
     end
-    part("OvenHandle",2.3,2.57,33.09,2.81,0.17,0.23,coal,metal)
-    hinge("oven",oven,0,-1.13,-83,0.53,-0.105)
-    trigger(oven,"oven",4.6,0.38).UIOffset=Vector2.new(0,40)
+    part("OvenHandle",2.3,2.61,33.11,2.96,0.2,0.24,coal,metal)
+    hinge("oven",oven,0,-1.14,-85,0.53,-0.105)
+    trigger(oven,"oven",5.3,0.38).UIOffset=Vector2.new(0,40)
     group("Overhead")
-    part("UpperStorage",2.95,7.55,35.97,2.63,3.4,1.4,oak,wood)
-    for _,x in {2.31,3.59} do part("CabinetPanel",x,7.56,35.22,1.24,3.2,0.1,plaster) end
-    local kitchenLight=stripLight(part("TaskStrip",2.95,5.79,35.43,2.44,0.12,0.19,ivory),8,0.48,rgb(255,222,177))
+    part("UpperStorage",2.835,7.55,36.0,2.49,3.4,1.4,oak,wood)
+    for _,x in {2.225,3.445} do part("CabinetPanel",x,7.56,35.25,1.22,3.2,0.1,plaster) end
+    stripLight(part("TaskStrip",2.835,5.79,35.43,2.44,0.12,0.19,ivory),8,0.48,rgb(255,222,177),"kitchen")
     room=model("FridgeSet",kitchen)
     group("Refrigerator")
     part("FridgeBase",6.29,0.36,34.97,3.48,0.22,3.15,silver,metal)
@@ -405,7 +392,7 @@ function Home.new(parent,origin,action,locale)
     part("CoolerBack",6.29,4.14,36.455,3.12,7.34,0.18,porcelain).CanCollide=true
     for _,side in {-1,1} do
         part("CoolerSide",6.29+1.65*side,4.14,34.97,0.18,7.34,3.15,silver,metal).CanCollide=true
-        for _,dz in {-1.26,1.26} do part("Foot",6.29+1.35*side,0.14,34.97+dz,0.32,0.22,0.32,coal) end
+        for _,dz in {-1.1,1.26} do part("Foot",6.29+1.35*side,0.14,34.97+dz,0.32,0.22,0.32,coal) end
     end
     part("FreezerDivider",6.29,5.55,34.88,3.12,0.15,2.97,porcelain).CanCollide=true
     for _,y in {1.4,2.87,4.36,6.91} do
@@ -421,21 +408,42 @@ function Home.new(parent,origin,action,locale)
         drawer(6.29+1.44*side,0.94,35.07,0.1,0.72,2.31)
         drawer(6.29,0.94,35.07+1.1*side,2.78,0.72,0.11)
     end
-    local pad=part("ColdControl",4.42,3.94,33.25,0.25,0.73,0.42,teal,metal)
+    group()
+    part("ControlSpine",4.315,5.75,35.05,0.47,4.56,3.3,slate,metal)
+    local pad=part("ColdControl",4.315,3.94,33.25,0.44,0.92,0.3,teal,metal)
     zone(pad,"fridgeStore","Хранение","Cold storage",4.8,Enum.KeyCode.G)
     local coldLights={}
-    for _,spec in {{"freezer",6.79,2.44},{"fridge",2.88,5.26}} do
+    -- Граница двух створок точно совпадает с серединой перегородки.
+    for _,spec in {{"freezer",6.79,2.48},{"fridge",2.9,5.30}} do
         local key,y,h=spec[1],spec[2],spec[3]
         group()
         local bulb=part(key.."Bulb",6.29,y+h/2-0.44,36.31,1.25,0.11,0.09,porcelain)
         coldLights[key]=stripLight(bulb,5,0.62,rgb(201,239,255))
         coldLights[key].Enabled=false
+        -- Общая ось (8,03; 33,01) в плоскости XZ. Нижняя втулка
+        -- остаётся на корпусе. Верхняя и карта петли входят в сборку двери.
+        local axisX,axisZ=8.03,33.01
+        local function knuckle(name,height,length,c)
+            local pin=part(name,axisX,height,axisZ,length,0.22,0.22,c,metal,nil,v(0,0,90))
+            pin.Shape=Enum.PartType.Cylinder
+            pin.CanCollide,pin.CanTouch,pin.CanQuery=false,false,false
+        end
+        for _,sign in {-1,1} do
+            local at=y+sign*(h/2-0.44)
+            part("ColdHingeBracket",axisX+0.07,at-0.15,33.205,0.14,0.28,0.39,slate,metal).CanCollide=false
+            knuckle("ColdHingeFixed",at-0.15,0.30,slate)
+        end
         group(key.."Panel")
         local panel=part("FridgeDoor",6.29,y,33.15,3.48,h,0.28,silver,metal)
-        part("FridgeGrip",4.91,y,32.89,0.16,h*0.61,0.24,coal,metal)
+        part("FridgeGrip",4.91,y,32.87,0.22,h*0.64,0.28,coal,metal)
+        for _,sign in {-1,1} do
+            local at=y+sign*(h/2-0.44)
+            part("ColdHingeLeaf",axisX-0.26,at+0.15,32.97,0.52,0.26,0.08,slate,metal)
+            knuckle("ColdHingeMoving",at+0.15,0.30,silver)
+        end
         for _,s in {-1,1} do
-            part("Gasket",6.29+1.63*s,y,33.343,0.11,h-0.19,0.105,coal)
-            part("Gasket",6.29,y+s*(h/2-0.05),33.343,3.37,0.095,0.105,coal)
+            part("Gasket",6.29+1.63*s,y,33.3425,0.11,h-0.19,0.105,coal)
+            part("Gasket",6.29,y+s*(h/2-0.0475),33.3425,3.37,0.095,0.105,coal)
         end
         for _,base in (if key=="fridge" then {0.72,2.3,3.83} else {5.95}) do
             part("DoorPocket",6.29,base,33.48,2.57,0.1,0.38,porcelain)
@@ -443,72 +451,73 @@ function Home.new(parent,origin,action,locale)
             for _,side in {-1,1} do part("PocketEnd",6.29+side*1.24,base+0.29,33.435,0.09,0.48,0.29,porcelain) end
         end
         if key=="freezer" then label(part("Brand",7.13,7.42,32.99,1.1,0.32,0.04,slate),"NIVA") end
-        hinge(key,panel,1.74,0,-91,0.58,-0.14)
-        trigger(panel,key,5.5,0.32).KeyboardKeyCode=if key=="freezer" then Enum.KeyCode.F else Enum.KeyCode.E
+        hinge(key,panel,axisX-6.29,0,-90,0.58,axisZ-33.15)
+        trigger(panel,key,6.1,0.32).KeyboardKeyCode=if key=="freezer" then Enum.KeyCode.F else Enum.KeyCode.E
         if key=="freezer" then prompts[key].UIOffset=Vector2.new(0,-46) end
     end
     room=kitchen
     group("DiningSet")
-    local tableTop=part("BreakfastTable",2.25,2.9,26.35,4.1,0.26,3.3,oak,wood)
-    zone(tableTop,"tableFood","К столу","Serve food",4.1)
-    for _,x in {0.55,3.95} do
-        for _,z in {25.04,27.66} do part("TableLeg",x,1.4,z,0.23,2.74,0.23,slate,metal) end
+    -- Стол примыкает к перегородке, обе посадки смотрят на стол.
+    local tableTop=part("BreakfastTable",-1.75,3.04,23.52,3.2,0.32,4.76,oak,wood)
+    zone(tableTop,"tableFood","К столу","Serve food",6.2)
+    for _,x in {-3.03,-0.47} do
+        for _,z in {21.46,25.58} do part("TableLeg",x,1.455,z,0.28,2.85,0.28,slate,metal).CanCollide=true end
     end
-    for _,k in {-1,1} do
-        local x=2.25+3.46*k
+    for _,z in {22.33,24.71} do
         group("OakChair")
-        part("DiningChair",x,1.67,26.35,1.95,0.32,1.86,teal,fabric,"Seat",v(0,90*k,0))
-        part("DiningBack",x+1.04*k,2.68,26.35,0.22,2.34,1.91,oak,wood)
-        for _,dx in {-0.77,0.77} do
-            for _,dz in {-0.77,0.77} do part("ChairLeg",x+dx,0.77,26.35+dz,0.17,1.48,0.17,oak,wood) end
+        part("DiningChair",1,1.82,z,2.18,0.36,2.06,teal,fabric,"Seat",v(0,90,0))
+        part("DiningBack",2.15,3.01,z,0.24,2.74,2.18,oak,wood)
+        for _,dx in {-0.84,0.84} do
+            for _,dz in {-0.91,0.91} do part("ChairLeg",1+dx,0.835,z+dz,0.2,1.61,0.2,oak,wood) end
         end
     end
     group()
     room=model("Toilet",home)
     light("bath",12.2,28,9.32,20.3)
-    part("Tiles",12.25,0.055,28.5,6.44,0.045,16.5,rgb(127,153,155),tile)
+    part("Tiles",12.175,0.055,28.4625,6.65,0.05,16.475,rgb(127,153,155),tile)
     group("Porcelain")
     local function china(id,y,z,w,h,d,kind)
         local p=part(id,12.2,y,z,w,h,d,porcelain,nil,kind)
         p.Reflectance=0.065
         return p
     end
-    china("Base",0.51,33.97,1.43,0.86,2.39)
-    china("Tank",2.67,35.67,2.16,2.91,1.13)
-    china("CisternTop",4.18,35.67,2.23,0.11,1.19)
-    part("FlushButton",12.2,4.28,35.67,0.09,0.32,0.32,silver,metal,nil,v(0,0,90)).Shape=Enum.PartType.Cylinder
-    china("Lid",3.06,34.99,2.15,2.34,0.18)
+    china("Base",0.51,33.9225,1.58,0.86,2.455)
+    china("Pedestal",0.72,35.86,1.86,1.28,1.42).CanCollide=true
+    china("Tank",2.77,35.92,2.46,2.82,1.56).CanCollide=true
+    china("CisternTop",4.25,35.9,2.56,0.14,1.6)
+    part("FlushButton",12.2,4.375,35.67,0.11,0.44,0.44,silver,metal,nil,v(0,0,90)).Shape=Enum.PartType.Cylinder
+    china("Lid",3.19,35.02,2.34,2.26,0.16)
     local water=part("BowlWater",12.2,1.05,33.54,0.05,1.12,1.12,rgb(117,178,191),Enum.Material.Glass,nil,v(0,0,90))
     water.Shape=Enum.PartType.Cylinder
     water.Transparency=0.27
     -- Секции расширяются от гидрозатвора к ободку. Узлы не занимают центр чаши.
     for layer=1,4 do
-        local rx,rz=0.48+0.105*layer,0.61+0.146*layer
+        local rx,rz=0.49+0.13*layer,0.625+0.17*layer
         local isSeat=layer==4
         for n=0,19 do
             local t=math.pi*n/10
             local u,w=math.sin(t),math.cos(t)
             local length=math.sqrt((rx*w)^2+(rz*u)^2)
             local angle=math.deg(math.atan2(rz*u,rx*w))
-            local p=part(if isSeat then "RimSeat" else "BowlSection",12.2+rx*u,if isSeat then 1.96 else 0.79+0.30*layer,33.54+rz*w,
-                length*0.32,if isSeat then 0.2 else 0.30,0.36,porcelain,nil,nil,v(0,angle,0))
+            local p=part(if isSeat then "RimSeat" else "BowlSection",12.2+rx*u,if isSeat then 2.06 else 0.77+0.34*layer,33.54+rz*w,
+                length*0.34,if isSeat then 0.2 else 0.34,0.38,porcelain,nil,nil,v(0,angle,0))
             p.Reflectance=0.065
         end
     end
-    local seat=china("ToiletSeat",1.96,33.54,2.12,0.2,2.69,"Seat")
+    local seat=china("ToiletSeat",2.06,33.54,2.4,0.2,2.99,"Seat")
     seat.Transparency=1
     seat.Disabled=true
     seat.CanTouch=false
-    trigger(seat,"toilet",4.2,0.5)
+    trigger(seat,"toilet",4.8,0.5)
     seat:GetPropertyChangedSignal("Occupant"):Connect(function()
         seat.Disabled=seat.Occupant==nil
         prompts.toilet.Enabled=seat.Disabled
     end)
     group("Washstand")
-    part("Vanity",14.54,1.56,26,1.84,2.96,3.28,teal,wood)
-    basin(14.36,26,3.42,2.18,true)
-    part("MirrorFrame",15.42,6.52,26,0.14,4.32,3.57,slate,metal)
-    part("Mirror",15.325,6.52,26,0.05,4.1,3.34,rgb(165,211,228),metal)
+    part("Vanity",14.76,1.56,26,1.48,2.96,3.84,teal,wood)
+    basin(14.725,26,4,1.55,true)
+    part("MirrorFrame",15.42,6.46,26,0.16,4.64,4.12,slate,metal)
+    part("Mirror",15.315,6.46,26,0.05,4.38,3.86,rgb(165,211,228),metal)
     group()
     -- Витрина отражает серверный профиль. Пересобираем только изменившийся предмет,
     -- без таймеров на деталях и без записи в данные владельца.
@@ -563,10 +572,10 @@ function Home.new(parent,origin,action,locale)
             end
         end
     end
-    local serving={apple=1.07,juice=3.58,pastry=2.3}
+    local serving={apple=22.12,juice=24.98,pastry=23.52}
     local function foodModel(id,state)
         local x,y,z
-        if state=="table" then x,y,z=serving[id],3.03,26.35
+        if state=="table" then x,y,z=-1.42,3.2,serving[id]
         elseif state=="fridge" then x,y,z=if id=="apple" then 5.57 else 7.01,2.915,34.58
         elseif state=="freezer" then x,y,z=6.29,6.955,34.67
         elseif state=="oven" or state=="ready" then x,y,z=2.3,1.47,34.92 end
@@ -587,11 +596,11 @@ function Home.new(parent,origin,action,locale)
             end
         end
     end
-    local function setLight(id,on)
-        local lamp=lights[id]
-        lamp.Enabled=on
-        targets[id].Color=if on then teal else slate
-        if id=="kitchen" then kitchenLight.Enabled=on end
+    local currentCity
+    local function appliances()
+        local lit=power.on("kitchen")
+        for id,bulb in coldLights do bulb.Enabled=lit and doors[id].open end
+        ovenLight.Enabled=lit and currentCity~=nil and currentCity.food.pastry=="oven"
     end
     local function decorate(city)
         if not city or not StoreCatalog.enabled.home then return end
@@ -599,11 +608,12 @@ function Home.new(parent,origin,action,locale)
             shown.finish=city.finish
             finishFloor.Material=if city.finish=="tile" then tile else wood
             finishFloor.Color=if city.finish=="tile" then rgb(195,203,207) elseif city.finish=="wood" then oak else rgb(168,126,86)
-            finishWall.Color=if city.finish=="paint" then rgb(107,151,141) else plaster
+            for _,wall in finishWalls do
+                wall.Color=if city.finish=="paint" then rgb(107,151,141) else plaster
+            end
         end
         for i,slot in city.shelf do miniature(i,slot) end
         for id,state in city.food do foodModel(id,state) end
-        ovenLight.Enabled=city.food.pastry=="oven"
     end
     local russian=(locale or ""):sub(1,2)=="ru"
     local function tr(ru,en) return if russian then ru else en end
@@ -613,9 +623,18 @@ function Home.new(parent,origin,action,locale)
         for key,d in doors do
             prompts[key].ObjectText=names[key]
             prompts[key].ActionText=if d.open then tr("Закрыть","Close") else tr("Открыть","Open")
+            local other=prompts[opposite[key]]
+            if other then
+                other.ObjectText=names[key]
+                other.ActionText=prompts[key].ActionText
+            end
         end
-        for key,lamp in lights do
-            prompts[key].ActionText=if lamp.Enabled then tr("Выключить свет","Lights off") else tr("Включить свет","Lights on")
+        local roomNames={workshop=tr("Гараж","Garage"),hall=tr("Прихожая","Hall"),
+            bedroom=tr("Спальня","Bedroom"),kitchen=tr("Кухня","Kitchen"),bath=tr("Санузел","Bathroom")}
+        for key,switch in lights do
+            prompts[key].ObjectText=roomNames[key]
+            switch.Color=if power.on(key) then teal else slate
+            prompts[key].ActionText=if power.on(key) then tr("Выключить свет","Lights off") else tr("Включить свет","Lights on")
         end
         for id,pair in zones do
             prompts[id].ActionText=tr(pair[1],pair[2])
@@ -625,11 +644,18 @@ function Home.new(parent,origin,action,locale)
     end
     refresh()
     local function update(data)
-        decorate(data.city)
+        currentCity=data.city
+        local changed=false
+        for id in lights do
+            if power.apply(id,currentCity.lights[id]~=false) then changed=true end
+        end
+        decorate(currentCity)
+        appliances()
         if data.lang~="" and russian~=(data.lang=="ru") then
             russian=data.lang=="ru"
-            refresh()
+            changed=true
         end
+        if changed then refresh() end
         local time=string.format("%02d:00",data.alarm)
         display.Text=time
         prompts.alarm.ObjectText=tr("Подъём  ","Wake at  ")..time
@@ -647,25 +673,49 @@ function Home.new(parent,origin,action,locale)
         if p.Y<0.15 or p.Y>12.55 or (root.Position-targets[id].Position).Magnitude>prompts[id].MaxActivationDistance+0.5 then
             return false
         end
-        -- Проверка по локальным перегородкам не зависит от того, что показал клиент.
-        if id=="street" then return p.Z>=14.15 and p.Z<=19.78 end
-        if id=="garage" then return p.Z<12.5 end
-        if id=="door" then return p.Z<19.78 end
-        if id=="shelf" then return p.Z<12.5 and p.Z> -12.5 and math.abs(p.X)<15.5 end
-        if math.abs(p.X)>15.5 or p.Z>36.7 then return false end
-        if id=="hall" then return p.Z>=13.5 and p.Z<=19.78 end
+        if not Interaction.visible(player,targets[id]) then return false end
+        local zoneId=CityLayout.roomAt(p)
+        if id=="streetOutside" then return p.X<=-16.5 and p.Z>=13 and p.Z<=24 end
+        if id=="garageOutside" then return p.X>=16.5 and p.Z<=12.5 end
+        if id=="street" or id=="doorHall" or id=="hall" then
+            return zoneId=="hall" and p.Z>=13.5 and p.Z<=19.775
+        end
+        if id=="door" or id=="garage" or id=="workshop" or id=="shelf" then
+            return zoneId=="workshop" and p.Z<=12.5
+        end
         if p.Z<20.225 then return false end
-        if id=="sleep" or id=="alarm" or id=="bedroom" or id=="wardrobe" then return p.X< -4.2 end
-        if id=="toilet" or id=="bath" then return p.X>9 end
-        return p.X> -3.8 and p.X<8.6
+        if id=="sleep" or id=="alarm" or id=="bedroom" or id=="wardrobe" then return zoneId=="bedroom" end
+        if id=="toilet" or id=="bath" then return zoneId=="bath" end
+        return zoneId=="kitchen"
     end
+    -- Сохраняем объём ЗАКРЫТОЙ двери до её первого перемещения.
+    local zonesToClose={}
+    for id,d in doors do
+        local b=d.leaf
+        zonesToClose[id]={center=b.Position,size=b.Size}
+    end
+    zonesToClose.garage={center=origin+v(15.44,5.03,4),size=v(0.54,10,13)}
     local function obstructed(player,id)
-        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local char=player.Character
+        local root=char and char:FindFirstChild("HumanoidRootPart")
         if not root then return false end
-        local p=root.Position-origin
-        if id=="street" then return math.abs(p.X+15.7)<1.65 and math.abs(p.Z-16.8)<3.52 end
-        if id=="garage" then return math.abs(p.X-15.36)<1.85 and math.abs(p.Z-4)<7.46 end
-        return id=="door" and math.abs(p.X)<3.75 and math.abs(p.Z-12.66)<1.5
+        local bounds=zonesToClose[id]
+        local delta=root.Position-bounds.center
+        local size=bounds.size
+        -- Запас под тело и отдельная проверка конечностей крупных аватаров.
+        if math.abs(delta.X)<size.X/2+1.25 and math.abs(delta.Z)<size.Z/2+1.25
+            and math.abs(delta.Y)<size.Y/2+3.1 then return true end
+        if workspace.GetPartBoundsInBox then
+            local params=OverlapParams.new()
+            params.FilterType=Enum.RaycastFilterType.Include
+            params.FilterDescendantsInstances={char}
+            return #workspace:GetPartBoundsInBox(cf(bounds.center),size+v(0.38,0.2,0.38),params)>0
+        end
+        return false
+    end
+    local function enable(id,value)
+        prompts[id].Enabled=value
+        if opposite[id] then prompts[opposite[id]].Enabled=value end
     end
     local moving={}
     local function toggle(player,id)
@@ -679,16 +729,19 @@ function Home.new(parent,origin,action,locale)
             return
         end
         if lights[id] then
-            lights[id].Brightness=0.68
-            setLight(id,not lights[id].Enabled)
+            if not currentCity then return end
+            currentCity.lights[id]=not power.on(id)
+            power.apply(id,currentCity.lights[id])
+            appliances()
             refresh()
-            return
+            return true
         end
+        id=primary[id] or id
         local d=doors[id]
         if not d or moving[id] or (d.open and obstructed(player,id)) then return end
         d.open=not d.open
-        if coldLights[id] then coldLights[id].Enabled=d.open end
-        prompts[id].Enabled=false
+        if coldLights[id] then appliances() end
+        enable(id,false)
         if d.block then
             d.block(false)
             rattle:Play()
@@ -697,7 +750,10 @@ function Home.new(parent,origin,action,locale)
     end
     local function step(dt,player)
         for id,d in moving do
-            if not d.open and obstructed(player,id) then d.open=true end
+            if not d.open and obstructed(player,id) then
+                d.open=true
+                if coldLights[id] then appliances() end
+            end
             d.phase=math.clamp(d.phase+(if d.open then dt else -dt)/d.duration,0,1)
             if d.apply then d.apply(d.phase) else d.leaf.CFrame=d.pose(d.phase) end
             if d.phase==(if d.open then 1 else 0) then
@@ -706,7 +762,7 @@ function Home.new(parent,origin,action,locale)
                     rattle:Stop()
                 else d.leaf.CanCollide=not d.open end
                 moving[id]=nil
-                prompts[id].Enabled=true
+                enable(id,true)
                 refresh()
             end
         end
@@ -717,8 +773,8 @@ function Home.new(parent,origin,action,locale)
         root.Anchored=true
         root.AssemblyLinearVelocity=v(0,0,0)
         root.AssemblyAngularVelocity=v(0,0,0)
-        root.CFrame=if sleep then cf(origin+v(-10.7,3.91,32))*rot(math.pi/2,0,0)
-            else cf(origin+v(-9.8,3.65,25.5))
+        root.CFrame=if sleep then cf(origin+v(-12.2,4.13,32.05))*rot(math.pi/2,0,0)
+            else cf(origin+v(-9.6,3.7,24.85))
     end
     local function audible(active)
         if not moving.garage then return end

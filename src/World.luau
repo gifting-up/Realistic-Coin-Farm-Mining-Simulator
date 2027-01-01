@@ -346,17 +346,20 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
         terrain.WaterReflectance=if eco then 0.15 else 0.8
         lighting.GlobalShadows=not eco
     end
-    local function tick(time,clockShift,demoTime)
+    local lastDark=false
+    local function tick(time,clockShift,demoTime,lights,position)
         if city~=activeCity then return end
         local minutes=path.minutes(time,clockShift)
         local daylight=math.clamp(0.55+math.cos((minutes-720)*pi/720)*2.1,0,1)
-        if not lastLight or math.abs(minutes-lastLight)>0.2 or (minutes%1==0 and minutes~=lastLight) then
-            lastLight=minutes
+        local room=position and CityLayout.roomAt(position-origin)
+        local dark=if room and lights then lights[room]==false else false
+        if lastDark~=dark or not lastLight or math.abs(minutes-lastLight)>0.2 or (minutes%1==0 and minutes~=lastLight) then
+            lastDark,lastLight=dark,minutes
             lighting.ClockTime=minutes/60
-            lighting.Brightness=1.02+daylight*1.02
-            lighting.ExposureCompensation=0.08-daylight*0.04
-            lighting.Ambient=rgb(82,93,123):Lerp(rgb(109,116,132),daylight)
-            lighting.OutdoorAmbient=rgb(81,93,122):Lerp(rgb(139,149,164),daylight)
+            lighting.Brightness=if dark then 0.35 else 1.02+daylight*1.02
+            lighting.ExposureCompensation=if dark then -0.75 else 0.08-daylight*0.04
+            lighting.Ambient=if dark then rgb(18,23,34) else rgb(82,93,123):Lerp(rgb(109,116,132),daylight)
+            lighting.OutdoorAmbient=if dark then rgb(37,44,58) else rgb(81,93,122):Lerp(rgb(139,149,164),daylight)
         end
         if night~=(daylight<0.44) then
             night=daylight<0.44

@@ -51,7 +51,7 @@ function Tech.chassis(c,detail,x,z,spec)
         c("SATA",0.369,4.78+j*0.268,1.33,0.202,0.185,0.295,if j==0 then blue else cream)
     end
     for j=0,4 do
-        c("Trace",0.272,5.51+j*0.015,-0.64,0.012,0.012,1.03-0.09*j,rgb(166,173,104))
+        c("Trace",0.271,5.51+j*0.015,-1.036,0.012,0.012,0.6-0.09*j,rgb(166,173,104))
         c("Capacitor",0.404,7.045,-1.06+j*0.246,0.25,0.128,0.128,alloy).Shape=Enum.PartType.Cylinder
     end
     c("M2Key",0.395,5.387,0.32,0.074,0.159,0.089,gold)
@@ -93,7 +93,7 @@ function Tech.chassis(c,detail,x,z,spec)
     Tech.print(panel,back,string.upper(spec.model),cream)
 end
 
-function Tech.workshop(parent,origin)
+function Tech.workshop(parent,origin,power)
     local scene=Instance.new("Model")
     scene.Name="ServiceEquipment"
     local function part(name,x,y,z,w,h,d,color,mat)
@@ -106,6 +106,7 @@ function Tech.workshop(parent,origin)
         p.Color=color
         p.CanCollide,p.CanQuery,p.CanTouch,p.CastShadow=false,false,false,false
         p.Parent=scene
+        if mat==Enum.Material.Neon then power.neon("workshop",p) end
         return p
     end
     -- Глухая левая стена заканчивается на X = −15,5. Задняя стена застеклена.
@@ -126,9 +127,9 @@ function Tech.workshop(parent,origin)
     end
     -- Первый порт → за столом → гнездо Ethernet на задней панели ПК 01.
     part("PatchPlug",-14.46,6.12,-10.825,0.29,0.175,0.19,blue)
-    part("PatchCable",-14.16,6.12,-10.825,0.32,0.085,0.085,black)
+    part("PatchCable",-14.17875,6.12,-10.825,0.2725,0.085,0.085,black)
     part("PatchCable",-14,6.12,-11.35,0.085,0.085,1.135,black)
-    part("PatchCable",-11.78,6.12,-11.875,4.44,0.085,0.085,black)
+    part("PatchCable",-11.75875,6.12,-11.875,4.3975,0.085,0.085,black)
     part("PatchPlug",-9.56,6.12,-11.8,0.19,0.175,0.21,blue)
     scene.Parent=parent
     local active=rgb(95,236,163)

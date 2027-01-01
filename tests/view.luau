@@ -61,6 +61,9 @@ local CFrame={lookAt=lookAt,new=function(pos,y,z)
     return setmetatable({Position=if y then v(pos,y,z) else pos},meta)
 end,Angles=function() return setmetatable({},meta) end}
 local workspace={Terrain={FillBlock=function(self,at,size,mat) self.water={at.Position,size,mat} end},FindFirstChild=function() return nil end,CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
+local RaycastParams={new=function() return {} end}
+local OverlapParams={new=function() return {} end}
+function workspace:Raycast() return nil end
 local Region3={new=table.pack}
 function workspace.Terrain:ReadVoxels(region,step)
     return {Size=v(1,1,1),{{Enum.Material.Air}}},{Size=v(1,1,1),{{0}}}

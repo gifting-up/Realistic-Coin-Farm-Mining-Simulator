@@ -6,6 +6,7 @@ local Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function(
 local heartbeat=signal()
 local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter,left,visit,receipt,wet,gameTime,sent)
     assert(type(sent)=="number" and gameTime>=data.seconds and gameTime<data.seconds+1)
+    p.updates=(p.updates or 0)+1
     p.receipt=receipt
     p.resetToken=token
     p.emitter=emitter
@@ -46,7 +47,13 @@ local room={new=function(slot,interact,unpackItem,farm)
         rescue=function(p) p.rescued=true; p.wet=false; return true end,zone=function(p) return p.station end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
         near=function(p,id) return not p.far and (id=="door" or id=="alarm" or id=="sleep" or p.zone==id) end,
         step=function() end,audible=function() end,
-        toggle=function(p) p.toggled=true end,
+        toggle=function(p,id)
+            p.toggled=true
+            if id=="bedroom" then
+                p.data.city.lights.bedroom=not p.data.city.lights.bedroom
+                return true
+            end
+        end,
         rest=function(p,state) p.sleeping=state end,
     },ride=function(p,t) p.tripTime=t; p.seated=true end,unseat=function(p) p.seated=false; p.root.Anchored=false end,
         within=function(p,i) return i==p.station and not p.far end,arrive=function(p,i) p.station=i end,spawn={Position=slot},model={Destroy=function() end},speaker=function() return nil end,update=function() end,
@@ -345,6 +352,10 @@ assert(owner.screen=="walk")
 owner.far=false
 stations[3](owner,"door")
 assert(owner.toggled and owner.screen=="walk")
+owner.zone="bedroom"
+local sent=owner.updates
+stations[3](owner,"bedroom")
+assert(owner.updates==sent+1 and not owner.data.city.lights.bedroom)
 cmd(owner,"ecoView")
 assert(owner.data.ecoView)
 stations[3](owner,"alarm")
@@ -361,12 +372,16 @@ local atBed=owner.data.seconds
 heartbeat.fire(2)
 local pausedAt=owner.data.seconds
 cmd(owner,"pause")
+stations[3](owner,"bedroom")
+assert(not owner.data.city.lights.bedroom)
 heartbeat.fire(8)
 assert(owner.sleeping and owner.screen=="pause" and owner.data.seconds==pausedAt and pausedAt>atBed)
 cmd(owner,"resume")
 assert(owner.screen=="sleep")
 heartbeat.fire(4)
 assert(not owner.sleeping and not owner.root.Anchored and owner.screen=="walk")
+assert(not owner.data.city.lights.bedroom)
+owner.zone=nil
 assert(owner.data.seconds==snapshot.seconds and Route.minutes(snapshot.seconds,owner.data.clockShift)==420)
 assert(owner.data.stock>0 and owner.data.stock==snapshot.stock and owner.data.rent==snapshot.rent)
 assert(owner.data.report.minutes==skip and owner.data.report.stock==snapshot.stock)

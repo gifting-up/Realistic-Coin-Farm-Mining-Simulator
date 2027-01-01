@@ -181,10 +181,10 @@ room.apartment.toggle(player,"street")
 room.apartment.step(0.35,player)
 assert(street.CFrame.Position.X> -15.65 and street.CFrame.Position.X< -12.9)
 room.apartment.step(1,player)
-assert(math.abs(street.CFrame.Position.X+12.9)<1e-4 and not street.CanCollide)
+assert(math.abs(street.CFrame.Position.X+12.7)<1e-4 and not street.CanCollide)
 root.Position=v(-18,3,17)
-assert(room.apartment.near(player,"street") and not room.outside(player))
-room.apartment.toggle(player,"street")
+assert(room.apartment.near(player,"streetOutside") and not room.outside(player))
+room.apartment.toggle(player,"streetOutside")
 room.apartment.step(1,player)
 assert(street.CanCollide and (street.CFrame.Position-street.Position).Magnitude<1e-4)
 local gate=one("Name","GarageDoor")
@@ -206,16 +206,16 @@ room.apartment.step(1.2,player)
 assert(gate.CFrame.Position.Y>10 and motor.stopped and not one("Name","GateClearance").CanCollide)
 for _,panel in panels do assert(panel.CFrame.Position.Y>11 and panel.CFrame.Position.Y<12) end
 root.Position=v(18.5,4,8)
-assert(room.apartment.near(player,"garage"))
-room.apartment.toggle(player,"garage")
+assert(room.apartment.near(player,"garageOutside"))
+room.apartment.toggle(player,"garageOutside")
 room.apartment.step(1.3,player)
 root.Position=v(15.6,4,4)
 room.apartment.step(2,player)
 assert(not gate.CanCollide and gate.CFrame.Position.Y>10)
 root.Position=v(18.5,4,8)
-room.apartment.toggle(player,"garage")
+room.apartment.toggle(player,"garageOutside")
 room.apartment.step(3,player)
-assert(gate.CanCollide and math.abs(gate.CFrame.Position.Y-0.5)<1e-4)
+assert(gate.CanCollide and math.abs(gate.CFrame.Position.Y-0.53)<1e-4)
 for _,panel in panels do assert(panel.CanCollide and (panel.CFrame.Position-panel.Position).Magnitude<1e-4) end
 
 -- Проверяем не только наличие деталей, но и свободные объёмы.
@@ -245,7 +245,7 @@ clear(2.3,1.99,34.9,2.53,0.89,2.31)
 clear(12.2,1.55,33.54,0.7,0.85,0.84)
 assert(one("Name","StreetDoor").Size.Z>=5 and one("Name","StreetDoor").Size.Y>=8)
 assert(one("Name","OakDoor").Size.X>=5 and one("Name","OakDoor").Size.Y>=8)
-for _,x in {-9.6,1.61,12.2} do clear(x,4.1,20,5,8,1) end
+for _,x in {-9.6,5.15,12.45} do clear(x,4.1,20,5,8,1) end
 assert(#find("Name","RoofSlope")==2 and #find("Name","ApartmentWindow")==3)
 local function testDoor(id)
     local leaf=one("Name",id.."Prompt").Parent
@@ -348,7 +348,7 @@ assert(off.ActionText=="Lights on" and one("Name","FinishFloor").Material=="Wood
 city.food.pastry="table"
 city.shelf[1]={id="",turn=0}
 room.update(data)
-assert(find("Name","Puff")[4].Position.Z==26.35 and find("Name","MiniTram")[2].destroyed)
+assert(find("Name","Puff")[4].Position.Z==23.52 and find("Name","MiniTram")[2].destroyed)
 
 -- У ворот остаётся коридор шириной 13+2+2, лестницы примыкают к торцам перронов.
 local cfg=Route.stop
