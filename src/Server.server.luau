@@ -3,6 +3,8 @@ local Storage=game:GetService("DataStoreService")
 local Shared=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local Farm=require(Shared.Farm)
+local StoreCatalog=require(Shared.StoreCatalog)
+local StoreService=require(script.Parent.StoreService)
 local Room=require(script.Parent.Room)
 local District=require(script.Parent.District)
 local event=Shared.FarmEvent
@@ -26,7 +28,15 @@ local function sync(p,profile,closing)
     if not profile.persistent then return end
     while profile.busy do task.wait() end
     profile.busy=true
-    local snapshot=game:GetService("HttpService"):JSONEncode(profile.data)
+    local encoded,snapshot=pcall(function()
+        return game:GetService("HttpService"):JSONEncode(profile.data)
+    end)
+    if not encoded then
+        profile.busy=false
+        profile.warning=true
+        warn("Cannot encode save",p.UserId)
+        return
+    end
     local ok,result
     for attempt=1,(if closing then 3 else 1) do
         ok,result=pcall(function()
@@ -48,9 +58,15 @@ local function sync(p,profile,closing)
 end
 
 -- screen: menu, walk, ride, sleep, market, civic, pause либо номер активного компьютера.
-local function send(p,a)
+local function atZone(p,a,id)
+    if not StoreCatalog.zone(id) then return false end
+    if StoreCatalog.stores[id] then return a.room.atTerminal(p,id) end
+    return a.room.apartment.near(p,id)
+end
+
+local function send(p,a,receipt)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft,a.visit)
+    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft,a.visit,receipt,a.room.swimming(p),a.data.seconds+a.elapsed)
 end
 
 local function freeze(p,a)
@@ -93,7 +109,7 @@ local function join(p)
         if visitor~=p or profiles[p]~=a or not a.active or a.screen~="walk" then return end
         if type(station)=="string" then
             local apartment=a.room.apartment
-            if (station=="market" or station=="civic") and a.room.atTerminal(p,station) then
+            if atZone(p,a,station) or ((station=="market" or station=="civic") and a.room.atTerminal(p,station)) then
                 a.screen=station
                 freeze(p,a)
                 send(p,a)
@@ -137,6 +153,7 @@ local function join(p)
                 a.screen=station
                 freeze(p,a)
             else
+                if StoreCatalog.manual[station] then a.data.city.light="manual" end
                 apartment.toggle(p,station)
                 return
             end
@@ -156,6 +173,7 @@ local function join(p)
         end
     end,Farm,p.LocaleId,Home,Route,District)
     a.room.update(a.data)
+    a.room.transportStep(p,a.data.seconds,a.screen,true)
     p.RespawnLocation=a.room.spawn
     p.CharacterAdded:Connect(function(char)
         local root=char:WaitForChild("HumanoidRootPart",15)
@@ -164,7 +182,10 @@ local function join(p)
         freeze(p,a)
         humanoid.Died:Once(function()
             a.sleepLeft,a.pausedFrom,a.visit,a.skip=nil,nil,nil,nil
+            if profiles[p]~=a then return end
+            a.room.unseat(p)
             if a.active then a.screen="walk" end
+            send(p,a)
             task.wait(3)
             if profiles[p]==a then p:LoadCharacterAsync() end
         end)
@@ -194,6 +215,24 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
     if a.requests>=20 then return end
     a.requests+=1
     if action=="ready" then send(p,a); return end
+    if action=="city" then
+        if type(index)~="table" or not StoreCatalog.integer(index.requestId,2^52) then return end
+        local code="distance"
+        if not a.active then code="paused"
+        elseif a.screen=="walk" and index.action=="quest" then
+            code=StoreService.apply(a.data,"walk",index)
+        elseif StoreCatalog.zone(a.screen) then
+            if atZone(p,a,a.screen) then
+                code=StoreService.apply(a.data,a.screen,index)
+            else
+                a.screen="walk"
+                freeze(p,a)
+            end
+        end
+        if code=="ok" then a.room.update(a.data) end
+        send(p,a,{id=index.requestId,code=code})
+        return
+    end
     local atMenu=a.screen=="menu" or a.screen=="pause"
     if action=="askReset" and atMenu then
         a.resetToken=game:GetService("HttpService"):GenerateGUID(false)
@@ -210,7 +249,11 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         fresh.ecoView,fresh.alarm=a.data.ecoView,a.data.alarm
         a.visit,a.skip=nil,nil
         fresh.volume=a.data.volume
+        -- Просроченный запрос не должен попасть в новую попытку.
+        fresh.city.sequence=a.data.city.sequence
+        fresh.city.trialUsed=a.data.city.trialUsed
         a.data=fresh
+        a.room.transportStep(p,0,"walk",true)
         a.sleepLeft=nil
         a.pausedFrom=nil
         a.elapsed=0
@@ -240,7 +283,7 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         a.active=true
         a.resetToken=nil
         local last=a.pausedFrom
-        a.screen=if (last=="market" or last=="civic") and a.room.atTerminal(p,last) then last
+        a.screen=if atZone(p,a,last) then last elseif (last=="market" or last=="civic") and a.room.atTerminal(p,last) then last
             elseif last=="ride" or (last=="sleep" and a.sleepLeft) then last elseif type(last)=="number" and Farm.ready(a.data,last) and a.room.near(p,last) then last else "walk"
         a.pausedFrom=nil
         freeze(p,a)
@@ -248,6 +291,9 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         Farm.command(a.data,action,1)
     elseif not a.active then
         return
+    elseif action=="shore" and a.screen=="walk" then
+        if not a.room.swimming(p) or not a.room.rescue(p) then return end
+        a.visit=nil
     elseif action=="exit" and a.screen=="ride" then
         local t=a.data.seconds+a.elapsed
         if not Route.open(t) then return end
@@ -264,6 +310,8 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
             a.room.home(p)
         end
         a.screen="walk"
+    elseif StoreCatalog.zone(a.screen) then
+        return
     elseif a.screen=="market" or a.screen=="civic" then
         if not a.room.atTerminal(p,a.screen) then
             a.screen="walk"
@@ -312,7 +360,14 @@ game:BindToClose(function()
 end)
 Run.Heartbeat:Connect(function(dt)
     for p,a in profiles do
-        if a.active then a.room.apartment.step(dt,p) end
+        if a.active then
+            a.room.apartment.step(dt,p)
+            if StoreCatalog.zone(a.screen) and not atZone(p,a,a.screen) then
+                a.screen="walk"
+                freeze(p,a)
+                send(p,a)
+            end
+        end
         if a.room and a.screen~="ride" and a.pausedFrom~="ride" and a.room.outside(p,a.visit) then
             a.room.home(p)
             a.sleepLeft,a.pausedFrom,a.visit,a.skip=nil,nil,nil,nil
@@ -327,6 +382,7 @@ Run.Heartbeat:Connect(function(dt)
             local count=skip-math.ceil((a.sleepSpan or 0)*math.max(0,left-dt)/Route.sleep)
             Farm.sleepTick(a.data,count)
             a.skip=skip-count
+            if count>0 then a.room.transportStep(p,a.data.seconds+a.elapsed,a.screen,true) end
             a.sleepLeft=math.max(0,left-dt)
             if a.sleepLeft<=0 then
                 a.skip=nil
@@ -343,6 +399,7 @@ Run.Heartbeat:Connect(function(dt)
         elseif a.active then
             -- Доли секунды принадлежат игроку и сохраняются на паузе.
             a.elapsed+=dt
+            a.room.transportStep(p,a.data.seconds+a.elapsed,a.screen,dt>0.3)
             if a.screen=="ride" then a.room.ride(p,a.data.seconds+a.elapsed) end
             local count=math.floor(a.elapsed)
             if count>0 then
@@ -363,7 +420,11 @@ Run.Heartbeat:Connect(function(dt)
         end
         if a.room and a.persistent and not a.busy and os.clock()-(a.savedAt or 0)>45 then
             a.savedAt=os.clock()
-            task.spawn(sync,p,a,false)
+            task.spawn(function()
+                local warned=a.warning
+                sync(p,a,false)
+                if warned~=a.warning and profiles[p]==a then send(p,a) end
+            end)
         end
     end
 end)

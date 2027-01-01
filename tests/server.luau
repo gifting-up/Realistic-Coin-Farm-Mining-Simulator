@@ -4,7 +4,8 @@ local function signal()
 end
 local Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function() return {} end}
 local heartbeat=signal()
-local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter)
+local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter,left,visit,receipt)
+    p.receipt=receipt
     p.resetToken=token
     p.emitter=emitter
     p.data=data
@@ -30,7 +31,7 @@ local services={
     Players=Players,
     HttpService={GenerateGUID=function() return "alpha-test" end,JSONEncode=identity,JSONDecode=identity},
     DataStoreService={GetDataStore=function() return store end},
-    ReplicatedStorage={Route=Route,Farm=Farm,FarmEvent=event},
+    ReplicatedStorage={StoreCatalog=StoreCatalog,Route=Route,Farm=Farm,FarmEvent=event},
     RunService={Heartbeat=heartbeat,IsStudio=function() return false end}
 }
 local game={GameId=1,GetService=function(_,key) return services[key] end,BindToClose=function(self,fn) self.close=fn end}
@@ -40,8 +41,9 @@ local room={new=function(slot,interact,unpackItem,farm)
     assert(farm==Farm)
     stations[slot]=interact
     shelves[slot]=unpackItem
-    return {zone=function(p) return p.station end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
-        near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="quay" or id=="alarm" or id=="sleep") end,
+    return {transportStep=function(p,t) p.transit=t end, swimming=function(p) return p.wet==true end,
+        rescue=function(p) p.rescued=true; p.wet=false; return true end,zone=function(p) return p.station end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
+        near=function(p,id) return not p.far and (id=="door" or id=="ride" or id=="quay" or id=="alarm" or id=="sleep" or p.zone==id) end,
         step=function() end,audible=function() end,
         toggle=function(p) p.toggled=true end,
         rest=function(p,state) p.sleeping=state end,
@@ -52,7 +54,7 @@ local room={new=function(slot,interact,unpackItem,farm)
         nearBox=function(p,sku) return not p.far and p.data.boxes[sku] end,
         near=function(p,id) return not p.far and p.data.pcs[id]~=nil end}
 end}
-local script={Parent={Room=room}}
+local script={Parent={Room=room,StoreService=StoreService}}
 local require=function(x) return x end
 local task={spawn=function(fn,...) fn(...) end,wait=function() error("unexpected wait") end}
 local clock=100
@@ -443,3 +445,102 @@ cmd(owner,"close")
 assert(owner.screen=="walk" and not owner.root.Anchored)
 game.close()
 assert(db["1"].owner=="" and db["2"].owner=="" and db["4"].owner=="")
+
+-- Одна касса, одна проверенная цена. Копии запроса также после перезахода.
+local buyer=joinTest(51)
+local stranger=joinTest(52)
+cmd(buyer,"begin")
+cmd(stranger,"begin")
+local function sendOrder(packet)
+    buyer.receipt=nil
+    cmd(buyer,"city",packet)
+    return buyer.receipt and buyer.receipt.code
+end
+local sale={requestId=1,storeId="grocery",itemId="pastry",count=1,action="buy"}
+assert(sendOrder(sale)=="distance")
+stranger.kiosk="grocery"
+buyer.kiosk="grocery"
+stations[1](stranger,"grocery")
+assert(stranger.screen=="walk")
+stations[1](buyer,"grocery")
+assert(buyer.screen=="grocery")
+cmd(buyer,"pause")
+assert(sendOrder(sale)=="paused")
+cmd(buyer,"resume")
+assert(buyer.screen=="grocery")
+for _,bad in {-1,0,1.5,2,1e9,0/0,1/0} do
+    local packet=table.clone(sale)
+    packet.count=bad
+    assert(sendOrder(packet)=="invalid")
+end
+local fake=table.clone(sale)
+fake.price=0
+assert(sendOrder(fake)=="invalid")
+fake.price=nil
+fake.storeId="toys"
+assert(sendOrder(fake)=="invalid")
+cmd(buyer,"buy","desk")
+assert(buyer.data.held==0 and not next(buyer.data.city.inventory))
+buyer.data.cash=600
+assert(sendOrder(sale)=="funds" and buyer.data.held==0)
+buyer.data.cash=24000
+buyer.far=true
+assert(sendOrder(sale)=="distance" and buyer.screen=="walk" and not buyer.root.Anchored)
+buyer.far=false
+stations[1](buyer,"grocery")
+assert(sendOrder(sale)=="ok" and buyer.data.held==1800)
+assert(sendOrder(sale)=="repeat" and buyer.data.held==1800)
+clock+=50
+heartbeat.fire(1)
+assert(sendOrder(sale)=="repeat")
+Players.PlayerRemoving.fire(buyer)
+local neighbour=joinTest(53)
+buyer=joinTest(51)
+cmd(buyer,"begin")
+assert(buyer.RespawnLocation.Position==3 and buyer.data.held==1800)
+buyer.kiosk="grocery"
+stations[3](buyer,"grocery")
+assert(sendOrder(sale)=="repeat")
+cmd(buyer,"close")
+local function zoneAction(zone,action)
+    buyer.zone=zone
+    stations[3](buyer,zone)
+    assert(buyer.screen==zone)
+    local result=sendOrder({storeId=zone,action=action,itemId="pastry",requestId=buyer.data.city.sequence+1,count=1})
+    cmd(buyer,"close")
+    return result
+end
+assert(zoneAction("fridgeStore","store")=="ok")
+assert(zoneAction("cooking","cook")=="ok")
+heartbeat.fire(31)
+assert(zoneAction("tableFood","serve")=="ok" and buyer.data.city.food.pastry=="table")
+cmd(buyer,"shore")
+assert(not buyer.rescued)
+buyer.wet=true
+cmd(buyer,"shore")
+assert(buyer.rescued and buyer.screen=="walk" and not buyer.root.Anchored)
+-- Персонаж умирает во время поездки или у кассы. Обработчик сервера снимает режим до рестарта.
+do
+    local waited,reloaded,died=0,0,nil
+    local saveWait=task.wait
+    task.wait=function(sec) waited+=sec end
+    local human={Died={Once=function(_,callback) died=callback end}}
+    buyer.Character.WaitForChild=function(_,key) return if key=="Humanoid" then human else buyer.root end
+    buyer.LoadCharacterAsync=function(self) reloaded+=1; self.CharacterAdded.fire(self.Character) end
+    buyer.CharacterAdded.fire(buyer.Character)
+    stations[3](buyer,"ride")
+    assert(buyer.screen=="ride" and buyer.root.Anchored)
+    died()
+    assert(reloaded==1 and waited==3 and buyer.screen=="walk" and not buyer.root.Anchored and not buyer.seated)
+    stations[3](buyer,"grocery")
+    assert(buyer.screen=="grocery")
+    died()
+    assert(reloaded==2 and buyer.screen=="walk" and not buyer.root.Anchored)
+    task.wait=saveWait
+end
+cmd(buyer,"pause")
+cmd(buyer,"askReset")
+cmd(buyer,"newGame",buyer.resetToken)
+assert(not next(buyer.data.city.inventory) and buyer.data.city.sequence==4 and buyer.data.held==0)
+game.close()
+assert(db["51"].owner=="" and db["53"].owner=="")

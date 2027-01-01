@@ -23,6 +23,9 @@ function matrix:ToObjectSpace(other)
     local inverse=pose(Vector3.zero,{f[1],f[4],f[7],f[2],f[5],f[8],f[3],f[6],f[9]})
     return inverse*pose(other.Position-self.Position,other.r)
 end
+function matrix:Inverse()
+    return self:ToObjectSpace(pose(Vector3.zero))
+end
 matrix.__index=matrix
 matrix.__add=function(m,p) return pose(m.Position+p,m.r) end
 CFrame.new=function(x,y,z) return pose(if type(x)=="table" then x else v(x,y,z)) end
@@ -64,7 +67,7 @@ function terrain:WriteVoxels(region,step,mats,fill)
     end
 end
 local tick,quality=World.new(v(180,0.05,3),Route,Transit,lighting,terrain)
-assert(terrain.water[1].X==180 and terrain.water[1].Z== -56 and terrain.water[3]=="Water")
+assert(not terrain.water,"Воду создаёт только сервер при инициализации участка")
 assert(terrain.WaterColor[1]==34 and terrain.WaterColor[2]==78 and terrain.WaterColor[3]==92)
 assert(terrain.WaterWaveSize==0.2 and terrain.WaterWaveSpeed==10 and terrain.WaterTransparency==0.6 and terrain.WaterReflectance==0.8)
 assert(#find("Name","Tram")==1 and #find("Name","Launch")==1 and #find("Name","Wheel")==8)
@@ -75,7 +78,8 @@ for _,post in find("Name","CatenaryMast") do assert(math.abs(post.CFrame.Positio
 assert(#find("Name","Platform")==6 and #find("Name","Barrier")==4)
 assert(#find("Name","BrickHouse")>6 and one("Name","Abbey") and one("Name","ClockTower"))
 assert(#find("Name","TileRoof")==#find("Name","BrickHouse")*2 and #find("Name","Gable")==#find("Name","TileRoof"))
-assert(#find("Name","ShopSign")==#find("Name","BrickHouse") and #find("Name","WhiteSmoke")==#find("Name","ShopSign"))
+for _,id in {"ShopSign","Fascia","BridgeCap","LampPost"} do assert(#find("Name",id)==0,id) end
+assert(#find("Name","WhiteSmoke")>0,"Нет дыма над дымоходами")
 assert(materialCounts.Snow>20 and materialCounts.Rock>120 and materialCounts.Slate>50 and materialCounts.Grass>120)
 for _,house in find("Name","BrickHouse") do
     local x=house.CFrame.Position.X-180
@@ -103,11 +107,17 @@ for _,p in find("ClassName","Part") do
 end
 local count=#items
 local a,station,waitTime=tick(0,0)
-assert(station==1 and waitTime==30 and a.Position.X==212 and math.abs(a.Position.Z-12)<1e-4)
+assert(station==1 and waitTime==30 and a.Position.X==212 and math.abs(a.Position.Z+18.25)<1e-4)
 local before=one("Name","MinuteHand").CFrame.Position
 local _,_,left=tick(29.5,0)
 assert(left==0.5 and (before-one("Name","MinuteHand").CFrame.Position).Magnitude>1)
 local b,s,t=tick(54,0)
+for i,name in {"Tram","Launch","Tender","Cutter","Rowboat","RiverBus","Tug"} do
+    local expected=Route.poseAt(54,if i==1 then "T1" else i-1)+v(180,0,0)
+    local actual=one("Name",name).CFrame
+    assert((actual.Position-expected.Position).Magnitude<0.001,name)
+    for k=1,9 do assert(math.abs(actual.r[k]-expected.r[k])<0.001) end
+end
 assert(s==2 and t==30 and b.Position.X==212 and math.abs(b.Position.Z-12+Route.interval*Route.scale)<0.001)
 assert((tick(83.99,0).Position-b.Position).Magnitude<0.001)
 assert((tick(324,0).Position-a.Position).Magnitude<0.001)
@@ -117,13 +127,19 @@ assert(Route.crossing(25,25)==1 and Route.crossing(0,25)==0)
 assert(Route.crossing(Route.start+Route.half,Route.half+13,29)==0)
 assert(Route.crossing(Route.start+Route.half,Route.half+13,1)==1)
 assert(Route.minutes(109,Route.morning(109))==420)
+-- Путь Seepark → Hof после переноса стал длиннее. Ограничиваем максимальный ход за кадр производной smoothstep.
+local longest=0
+for i,at in Route.distances do
+    longest=math.max(longest,(Route.distances[i%6+1]-at)%Route.length)
+end
+local allowed=1.5*longest*Route.scale/Route.travel/10+0.002
 local last=a
 for step=1,3240 do
     local cab=tick(step*0.1,0)
-    assert((cab.Position-last.Position).Magnitude<1.01,"скачок трамвая")
+    assert((cab.Position-last.Position).Magnitude<allowed,"скачок трамвая")
     last=cab
     local x,z,dy,roll,pitch=Route.boat(step*0.1)
-    assert(x<0 and z< -42 and z> -70 and math.abs(dy)<0.08 and math.abs(roll)<0.05 and math.abs(pitch)<0.02)
+    assert(x<0 and z< -48 and z> -71 and math.abs(dy)<0.08 and math.abs(roll)<0.05 and math.abs(pitch)<0.02)
 end
 tick(600,0)
 assert(lighting.ClockTime==0 and lighting.Brightness<1.2)
@@ -136,13 +152,13 @@ for _,id in {"CatenaryMast","BrickHouse","ClockTower","Abbey","GatePost","Platfo
 end
 local function clear(cab,obj)
     local center=obj.CFrame.Position-cab.Position
-    local x,z=center.X/Route.scale,center.Z/Route.scale
-    local w,d=obj.Size.X/(2*Route.scale),obj.Size.Z/(2*Route.scale)
-    if math.abs(x)>w+6.1 or math.abs(z)>d+6.1 then return true end
+    local x,z=center.X,center.Z
+    local w,d=obj.Size.X/2,obj.Size.Z/2
+    if math.abs(x)>w+12.4 or math.abs(z)>d+12.4 then return true end
     local ca,sa=cab.r[1],cab.r[3]
     local c,s=math.abs(ca),math.abs(sa)
-    return math.abs(ca*x-sa*z)>1.93+c*w+s*d or math.abs(sa*x+ca*z)>5.67+s*w+c*d
-        or math.abs(x)>w+c*1.93+s*5.67 or math.abs(z)>d+s*1.93+c*5.67
+    return math.abs(ca*x-sa*z)>3.95+c*w+s*d or math.abs(sa*x+ca*z)>11.6+s*w+c*d
+        or math.abs(x)>w+c*3.95+s*11.6 or math.abs(z)>d+s*3.95+c*11.6
 end
 quality(true)
 assert(not find("Name","WhiteSmoke")[1].Enabled and terrain.WaterReflectance<0.2)
@@ -157,25 +173,66 @@ for n=0,480 do
         for _,object in fixed do assert(clear(cab,object),object.Name.." / "..station.." / "..n) end
     end
 end
--- Суда не пересекаются даже на поворотах. Защищаем ближайшую к ним кромку пирса.
+-- Проверяем все 15 пар на полном периоде вместе с поворотами, габаритами и качкой.
+-- Применяем теорему о разделяющей оси в плане воды (отдельно против обоих причалов).
+local function hull(frame,beam,span)
+    local f=frame.r
+    local x,z=frame.Position.X,frame.Position.Z
+    local ax,az=f[1],f[7]
+    local size=math.sqrt(ax*ax+az*az)
+    ax,az=ax/size,az/size
+    return {x=x,z=z,w=beam/2,d=span/2,a=ax,b=az}
+end
+local function separate(p,q)
+    local x,z=q.x-p.x,q.z-p.z
+    local c=math.abs(p.a*q.a+p.b*q.b)
+    local s=math.abs(p.a*q.b-p.b*q.a)
+    return math.abs(p.a*x+p.b*z)>p.w+c*q.w+s*q.d or math.abs(p.a*z-p.b*x)>p.d+c*q.d+s*q.w
+end
+local function clearOf(a,b)
+    return separate(a,b) or separate(b,a)
+end
+local fixedWater={}
+for _,pier in CityLayout.piers do
+    table.insert(fixedWater,hull(CFrame.new(pier.center.x,0,pier.center.z),pier.size.x,pier.size.z))
+end
+for _,x in Route.bridges do table.insert(fixedWater,hull(CFrame.new(x,0,-56),10,48)) end
+for _,x in {32,104.6} do table.insert(fixedWater,hull(CFrame.new(x,0,-56),9.2,48)) end
+local craftNames={"Launch","Tender","Cutter","Rowboat","RiverBus","Tug"}
+assert(#Route.fleet==6)
+for i,id in craftNames do
+    local craft=one("Name",id)
+    assert(math.abs(craft.Size.X-Route.fleet[i].width)<0.02 and math.abs(craft.Size.Z-Route.fleet[i].length)<0.02)
+end
+assert(one("Name","CraneArm") and #find("Name","Oar")==2 and #find("Name","BusGlass")==4)
 for frame=0,1800 do
     local points={}
-    for i=1,3 do
-        local x,z=Route.boat(frame/20,i)
-        assert(z< -41 and z> -71 and x< -68 and x> -161)
-        for _,previous in points do assert((previous-v(x,0,z)).Magnitude>17.5) end
-        table.insert(points,v(x,0,z))
+    for i,boat in Route.fleet do
+        local pose=Route.poseAt(frame/20,i)
+        local buffer=if boat.speed==0 then 0.12 else 0.64
+        local current=hull(pose,boat.beam+buffer,boat.span+buffer)
+        local extent=math.abs(current.b)*current.w+math.abs(current.a)*current.d
+        assert(current.z-extent>CityLayout.river.back and current.z+extent<CityLayout.river.front,boat.routeId)
+        for j,previous in points do assert(clearOf(previous,current),boat.routeId.." / "..j.." / "..frame) end
+        for j,fixed in fixedWater do assert(clearOf(fixed,current),boat.routeId.." pier/bridge "..j.." / "..frame) end
+        table.insert(points,current)
     end
 end
 for i=1,6 do
     local x,z=Route.landing(i)
     local f=(i-1)*54
     local cf,station,waitTime=tick(f+2,0)
-    assert(math.abs(cf.Position.Z-z)<1e-4 and math.abs(math.abs(cf.Position.X-180-x)-4.71*Route.scale)<1e-4)
+    assert(math.abs(cf.Position.Z-z)<1e-4 and math.abs(math.abs(cf.Position.X-180-x)-Route.stop.gap)<1e-4)
     assert(station==i and waitTime==28 and Route.open(f+1))
-    assert(math.abs(find("ClassName","Weld")[1].C0.Position.Z)>1.4)
+    assert(Route.eta(f-4.3,i)==5 and Route.eta(f+5,i)==0)
+    assert(Route.stage(f)=="opening" and Route.stage(f+1)=="boarding")
+    assert(Route.stage(f+29.85)=="closing" and Route.stage(f+32)=="moving" and Route.stage(f+53)=="approach")
+    local deck=find("Name","Platform")[i]
+    assert(math.abs(deck.CFrame.Position.X-180-x)<0.001 and math.abs(deck.CFrame.Position.Z-z)<0.001)
+    assert(deck.Size.X>=6 and deck.Size.Z>=Route.car.length)
+    assert(math.abs(find("ClassName","Weld")[1].C0.Position.Z)>Route.car.door/2)
     tick(f+32,0)
-    assert(not Route.open(f+32) and math.abs(find("ClassName","Weld")[1].C0.Position.Z)<0.5*Route.scale)
+    assert(not Route.open(f+32) and math.abs(find("ClassName","Weld")[1].C0.Position.Z)<=Route.car.door/4+0.01)
 end
 
 local virtual,fov,size,u,w=Effects.window(v(12,6,26),v(15,6,26),3,4)
@@ -197,6 +254,13 @@ assert(image.Position.Z==25 and image.RightVector.Z==1 and image.UpVector.Y==1)
 local pos,_,_,dx,dy=Effects.window(v(13,6.5,27),v(15,6,26),3,4)
 assert(pos.X==17 and pos.Z==25 and dx>0.5 and dy<0.5)
 -- Проверяем не только движение камеры, но и совпадение сиденья и тела на всём маршруте.
+local seatFound=false
+local sx,sy,sz=Route.passenger()
+for _,seat in find("Name","PassengerSeat") do
+    local seatTop=seat.CFrame.Position+v(0,seat.Size.Y/2+1,0)
+    if (seatTop-v(180+sx,sy,sz)).Magnitude<0.002 then seatFound=true end
+end
+assert(seatFound,"Серверная посадка не совпадает с креслом")
 for n=0,324 do
     local t=n+0.25
     local cab=tick(t,0)

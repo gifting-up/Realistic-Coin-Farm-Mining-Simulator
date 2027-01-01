@@ -1,4 +1,5 @@
 -- Персональная панорама. Только один район и один комплект транспорта на клиент.
+local CityLayout=require(script.Parent:WaitForChild("CityLayout"))
 local World={}
 local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
 local rgb=Color3.fromRGB
@@ -77,6 +78,80 @@ local function mountains(origin,terrain)
     end
     terrain:WriteVoxels(Region3.new(origin+v(-176,-4,-508),origin+v(176,116,-380)),4,mats,fill)
 end
+-- Сборочные образцы в витринах TechShop. Мелкие детали отключаются вместе с дальними окнами.
+local function techDisplay(city,origin,detailGroup)
+    local site=CityLayout.shops.market
+    local x,z=site.center.x,site.center.z
+    local nearby=detailGroup(x,z)
+    local graphite,silver,inside=rgb(72,73,78),rgb(199,198,181),rgb(29,31,37)
+    local board,copper,blue=rgb(59,139,92),rgb(230,178,101),rgb(39,112,190)
+    local ivory,led=rgb(245,237,211),rgb(122,221,169)
+    local function box(id,dx,y,dz,w,h,d,c,mat,near)
+        return make(if near then nearby else city,"Exhibit"..id,cf(x+dx,y,z+dz)+origin,w,h,d,c,mat)
+    end
+    local function fan(dx,y,dz,r)
+        box("FanShroud",dx,y,dz,r*2,r*2,0.12,inside,metal)
+        for i=0,5 do
+            local angle=i*pi/3
+            local p=cf(x+dx,y,z+dz+0.094)*rot(0,0,angle)*cf(0,r*0.52,0)*rot(0,0,0.34)
+            make(nearby,"ExhibitBlade",p+origin,r*0.38,r*0.79,0.055,ivory)
+        end
+        local hub=box("FanHub",dx,y,dz+0.15,0.08,r*0.56,r*0.56,silver,metal)
+        hub.Shape=Enum.PartType.Cylinder
+        hub.Orientation=v(0,90,0)
+    end
+    -- Снятая стенка открывает плату, крепёж и разводку.
+    local at=-8
+    for _,k in {-1,1} do
+        box("CaseSide",at+1.86*k,4.64,2,0.15,4.1,2.52,graphite,metal)
+        box("CaseFrame",at,4.64+1.98*k,2,3.58,0.14,2.52,graphite,metal)
+    end
+    box("CaseBack",at,4.64,0.8,3.58,3.82,0.12,graphite,metal)
+    box("Board",at-0.42,5.04,0.97,2.46,2.31,0.14,board,Enum.Material.SmoothPlastic)
+    box("CPUSocket",at-0.82,5.31,1.1,0.83,0.87,0.12,ivory)
+    box("CPU",at-0.82,5.31,1.21,0.63,0.65,0.11,silver,metal)
+    box("PCIe",at-0.52,4.39,1.16,1.93,0.15,0.26,ivory)
+    box("GPU",at-0.51,4.13,1.9,2.07,0.34,1.51,inside,metal)
+    box("CardEdge",at-0.51,4.32,1.91,2.14,0.06,1.62,board)
+    box("Power",at-0.76,3.27,1.83,2.03,0.92,1.87,silver,metal)
+    fan(at+1.23,5.39,2.2,0.51)
+    for i=0,1 do
+        box("DIMM",at+0.02+i*0.35,5.38,1.36,0.15,1.33,0.61,if i==0 then dark else inside,metal)
+        for _,k in {-1,1} do
+            box("Latch",at+0.02+i*0.35,5.38+k*0.68,1.49,0.2,0.12,0.32,ivory,nil,true)
+            box("Fastener",at-0.42+k*1.14,4+i*2.08,1.08,0.08,0.08,0.07,copper,metal,true)
+        end
+    end
+    for i=0,4 do
+        box("Trace",at-0.79,5.86+i*0.056,1.05,1.07,0.023,0.025,copper,metal,true)
+        box("PowerVent",at-1.42+i*0.17,3.27,2.781,0.08,0.56,0.036,inside,nil,true)
+        box("TopVent",at+0.6+i*0.21,6.703,2,0.12,0.026,1.79,inside,nil,true)
+    end
+    -- Второй постамент показывает стоечное оборудование и сетевой коммутатор.
+    at=8
+    box("Cabinet",at,4.79,2,3.82,4.4,2.71,graphite,metal)
+    for _,k in {-1,1} do box("Upright",at+k*1.79,4.79,3.41,0.16,4.29,0.12,silver,metal) end
+    for row=1,3 do
+        local y=2.92+row*0.89
+        box("Server",at,y,3.43,3.28,0.82,0.16,inside,metal)
+        fan(at+1.14,y,3.51,0.34)
+        for i=0,3 do
+            local bay=at-1.27+i*0.53
+            box("Drive",bay,y,3.57,0.47,0.67,0.12,graphite,metal)
+            box("DriveGrip",bay,y-0.14,3.654,0.34,0.095,0.06,silver,metal,true)
+            box("DriveLight",bay,y+0.17,3.645,0.13,0.08,0.04,if i==3 then copper else led,neon,true)
+        end
+    end
+    box("Switch",at,6.45,3.46,3.28,0.68,0.21,inside,metal)
+    for i=0,7 do
+        local dx=at-1.365+0.39*i
+        box("Ethernet",dx,6.42,3.593,0.32,0.31,0.065,blue,metal)
+        box("Socket",dx,6.42,3.635,0.25,0.21,0.048,inside,nil,true)
+        box("Link",dx,6.66,3.593,0.13,0.057,0.06,led,neon,true)
+    end
+    for i=0,13 do box("Perforation",at-1.43+i*0.22,3.02,3.378,0.095,0.42,0.05,inside,nil,true) end
+end
+
 function World.new(spawn,path,transit,lighting,terrain)
     local origin=spawn-v(0,0.05,3)
     local city=Instance.new("Model")
@@ -90,7 +165,6 @@ function World.new(spawn,path,transit,lighting,terrain)
     terrain.WaterReflectance=0.8
     terrain.WaterWaveSize=0.2
     terrain.WaterWaveSpeed=10
-    terrain:FillBlock(cf(origin+v(0,-10,-56)),v(384,12,48),Enum.Material.Water)
     -- Берега и мосты находятся на сервере, дальние склоны видит только владелец.
     for _,side in {-1,1} do
         part("Shore",cf(194*side,-4,-56),6,9,49,stone,Enum.Material.Rock)
@@ -103,47 +177,68 @@ function World.new(spawn,path,transit,lighting,terrain)
         part("Hills",cf(n*39,-2,137+4*math.cos(n)),58,69+21*math.cos(n*4),59,rgb(71,122,103),Enum.Material.Grass).Shape=Enum.PartType.Ball
     end
     mountains(origin,terrain)
-    local windows,emitters={},{}
+    local windows={}
     local distant=Instance.new("Model")
     distant.Name="GardenDistrict"
     distant.Parent=city
     local paints={rgb(222,181,134),rgb(180,113,88),rgb(209,193,166),rgb(187,157,126)}
     local roofs={rgb(139,60,48),rgb(86,109,119),rgb(160,95,65),rgb(97,76,77),rgb(52,112,112)}
-    local names={"LINDEN","CAFÉ","WERK","BROT","UFER","MARKT","POST","HAUS"}
-    local function house(x,z,j)
-        local h=7.6+(j*7)%5
-        local y=h+0.56
-        local w=6.52
-        local paint=paints[1+j%4]
-        local roof=roofs[1+j%5]
-        part("BrickHouse",cf(x,h/2+0.56,z),w,h,6,paint,brick)
-        local rise=1.94+(j%3)*0.22
+    local details={}
+    local function detailGroup(x,z)
+        local extra=Instance.new("Model")
+        extra.Name="NearDetails"
+        extra.Parent=distant
+        table.insert(details,{group=extra,x=x,z=z})
+        return extra
+    end
+    techDisplay(city,origin,detailGroup)
+    local function house(site,j)
+        local w,h,d=site.size.x,site.size.y,site.size.z
+        local x,z=site.center.x,site.center.z
+        local base=cf(x,0,z)*rot(0,site.yaw,0)
+        local extra=detailGroup(x,z)
+        local function trim(name,pose,sx,sy,sz,c,m)
+            return make(extra,name,base*pose+origin,sx,sy,sz,c,m)
+        end
+        local paint,roof=paints[1+j%4],roofs[1+j%5]
+        part("BrickHouse",base*cf(0,h/2,0),w,h,d,paint,brick)
+        local rise=3.7+(j%3)*0.34
         local slope=math.atan(rise/(w/2))
         local len=math.sqrt(rise^2+(w/2)^2)
         for _,side in {-1,1} do
-            -- Сплошной треугольный фронтон и скат от общего конька, свес 0,38.
-            part("Gable",cf(x+side*w/4,y+rise/2,z)*rot(0,-side*pi/2,0),6,rise,w/2,paint,brick,"WedgePart")
-            local basis=cf(x,y+rise,z)*rot(0,0,-side*slope)
-            local span=len+0.38
-            part("TileRoof",basis*cf(side*span/2,0.065,0),span+0.07,0.15,6.64,roof,Enum.Material.Brick)
-            for n=1,4 do
-                part("TileCourse",basis*cf(side*(span-0.09)*n/4,0.154,0),0.105,0.09,6.65,roof,Enum.Material.Slate)
+            part("Gable",base*cf(side*w/4,h+rise/2,0)*rot(0,-side*pi/2,0),d,rise,w/2,paint,brick,"WedgePart")
+            local basis=cf(0,h+rise,0)*rot(0,0,-side*slope)
+            local span=len+0.52
+            part("TileRoof",base*basis*cf(side*span/2,0.12,0),span,0.24,d+1,roof,brick)
+            for n=1,3 do
+                trim("TileCourse",basis*cf(side*span*n/3.2,0.294,0),0.17,0.11,d+1.02,roof,Enum.Material.Slate)
             end
         end
-        part("RidgeCap",cf(x,y+rise+0.095,z),0.25,0.23,6.67,roof,Enum.Material.Slate)
-        for level=1,math.floor((h-2.4)/2.35) do
+        part("RidgeCap",base*cf(0,h+rise+0.15,0),0.48,0.46,d+1.06,roof,Enum.Material.Slate)
+        for level=1,math.round(h/10.8)-1 do
+            local y=5.4+level*10.8
             for _,side in {-1,1} do
-                local win=part("Window",cf(x+side*1.47,2.4+level*2.35,z+3.035),1.6,1.42,0.085,navy)
+                local win=part("Window",base*cf(side*2.85,y,d/2+0.063),3.12,4.52,0.136,navy)
                 if (level+side+j)%3~=0 then table.insert(windows,win) end
-                part("Mullion",cf(x+side*1.47,2.4+level*2.35,z+3.09),0.09,1.44,0.06,cream)
+                trim("Mullion",cf(side*2.85,y,d/2+0.182),0.17,4.54,0.102,cream)
+                trim("WindowBox",cf(side*2.85,y-2.45,d/2+0.19),3.48,0.38,0.5,cream)
             end
         end
-        part("Door",cf(x,1.97,z+3.06),1.56,2.82,0.15,dark)
-        sign(part("ShopSign",cf(x,3.74,z+3.18),3.12,0.67,0.24,teal,metal),names[1+j%#names],cream)
-        local top=y+rise+1.25
-        part("Chimney",cf(x-1.6,top-1.5,z),0.88,3,0.87,paint,brick)
-        part("FlueCap",cf(x-1.6,top,z),1.02,0.17,1.01,dark)
-        local vent=part("SmokeOrigin",cf(x-1.6,top+0.16,z),0.33,0.1,0.33,cream)
+        part("Door",base*cf(0,4.2,d/2+0.08),5.14,8.4,0.18,dark)
+        local sconce=part("Sconce",base*cf(3.83,6.51,d/2+0.27),0.71,1.08,0.62,navy)
+        table.insert(windows,sconce)
+        if j%3==0 then
+            local glow=Instance.new("PointLight")
+            glow.Color=gold
+            glow.Range=15
+            glow.Brightness=0.64
+            glow.Parent=sconce
+            table.insert(details,{lamp=glow,x=x,z=z})
+        end
+        local top=h+rise+2.25
+        part("Chimney",base*cf(-2.87,top-2.75,0),1.58,5.5,1.56,paint,brick)
+        part("FlueCap",base*cf(-2.87,top,0),1.84,0.31,1.82,dark)
+        local vent=part("SmokeOrigin",base*cf(-2.87,top+0.26,0),0.58,0.18,0.58,cream)
         vent.Transparency=1
         local smoke=Instance.new("ParticleEmitter")
         smoke.Name="WhiteSmoke"
@@ -158,42 +253,58 @@ function World.new(spawn,path,transit,lighting,terrain)
         smoke.SpreadAngle=Vector2.new(5,5)
         smoke.Acceleration=v(0.18,0.4,0)
         smoke.Parent=vent
-        table.insert(emitters,smoke)
+        table.insert(details,{smoke=smoke,x=x,z=z})
     end
-    k=path.townScale
-    shift=v(0,-0.56*k,0)
-    for j,site in path.blocks do house(site[1]/k,site[2]/k,j) end
-    -- Снижаем детализацию только там, где нет проходимых фасадов.
-    k=1
-    shift=v(0,0,0)
-    local oldCity=city
-    city=distant
-    for _,x in {-174,177} do
-        for n=1,15 do
-            local z=47-n*26
-            if z>=-80 and z<=-32 then continue end
-            part("ParkTree",cf(x,3.8,z),0.94,7.6,0.94,dark,Enum.Material.Wood)
-            part("ParkCrown",cf(x,9.12,z),6.6,7.7,6.6,rgb(54,130,93),Enum.Material.Grass).Shape=Enum.PartType.Ball
+    for j,site in CityLayout.houses do house(site,j) end
+    -- Корни и коллизии на сервере. Здесь — крона и детали около камеры.
+    for _,t in CityLayout.trees do
+        local x,y,z=CityLayout.trunk(t)
+        local base=cf(x,y,z)*rot(0,t.angle,0)
+        local extra=detailGroup(x,z)
+        local hue=t.seed%27
+        local color=if t.kind=="fir" then rgb(40,102+hue,88)
+            elseif t.kind=="birch" then rgb(109,139+hue,72) else rgb(64,114+hue,68)
+        local radius=t.height*0.83
+        local function leaf(pose,w,h,d,near)
+            local owner=if near then extra else city
+            local c=if near then color:Lerp(gold,0.09) else color
+            local p=make(owner,"Crown_"..t.kind,base*pose+origin,w,h,d,c,Enum.Material.Grass)
+            p.Shape=Enum.PartType.Ball
         end
-    end
-    city=oldCity
-    for _,x in {-161,-123,-97,-66,-35,-13,11,48,86,131,170} do
-        part("LampPost",cf(x,3.81,-85),0.21,7.62,0.21,dark,metal)
-        table.insert(windows,part("StreetLamp",cf(x,7.81,-85),0.74,0.4,0.74,navy))
+        if t.kind=="fir" then
+            for i=0,3 do
+                local scale=radius*(1-i*0.18)
+                leaf(cf(0,-1.8+i*1.94,0),scale,3.8,scale*0.94,i==1)
+            end
+        else
+            local white=t.kind=="birch"
+            leaf(cf(0,1.25,0),radius*0.76,if white then 6.7 else 5.3,radius*0.77)
+            for n=0,2 do
+                local arm=rot(0,2*n*math.pi/3,0)*cf(1,-0.23+n*0.46,0)
+                local limb=arm*rot(0,0,-0.91)
+                make(extra,"Bough",base*limb+origin,0.3,3.24,0.31,if white then cream else dark,Enum.Material.Wood)
+                local height=if white then 4.9 else 4.28
+                leaf(arm*cf(1.05,if white then -0.62 else 0.9,0),if white then 2.45 else 4.31,height,3.27,true)
+            end
+        end
     end
     k=path.townScale
     shift=v(-17.2,-0.56*k,-19.2)
-    part("Abbey",cf(-6.9,5.13,-46),6.42,9.17,7,cream,brick)
-    part("Arch",cf(-6.9,2.25,-42.41),1.81,3.4,0.2,dark)
-    part("RoseWindow",cf(-6.9,6.2,-42.42)*rot(0,pi/2,0),0.26,3,3,navy).Shape=Enum.PartType.Cylinder
-    for n=1,3 do part("Rosette",cf(-6.9,6.2,-42.23)*rot(0,0,n*pi/3),0.11,3,0.1,cream) end
+    local function landmark(name,site)
+        local size=site.size
+        make(city,name,cf(site.center.x,size.y/2,site.center.z)+origin,size.x,size.y,size.z,cream,brick)
+    end
+    landmark("Abbey",CityLayout.abbey)
+    part("Arch",cf(-6.9,2.87,-42.41),2.95,4.62,0.2,dark)
+    part("RoseWindow",cf(-6.9,7.1,-42.42)*rot(0,pi/2,0),0.26,3,3,navy).Shape=Enum.PartType.Cylinder
+    for n=1,3 do part("Rosette",cf(-6.9,7.1,-42.23)*rot(0,0,n*pi/3),0.11,3,0.1,cream) end
     for _,x in {-8.5,-5.3} do
         part("OldTower",cf(x,8.52,-46),2.95,16,3.4,cream,brick)
         for _,dx in {-0.62,0.62} do part("Belfry",cf(x+dx,13.3,-44.22),0.6,2.24,0.15,dark) end
         part("Cupola",cf(x,16.9,-46),3.1,3.8,3.67,teal,metal).Shape=Enum.PartType.Ball
         part("Spire",cf(x,19.1,-46),0.16,1.6,0.16,dark,metal)
     end
-    part("ClockTower",cf(14,9.05,-46),4.72,17,4.6,cream,brick)
+    landmark("ClockTower",CityLayout.tower)
     for _,side in {-1,1} do
         part("ClockRoof",cf(14+1.35*side,20.23,-46)*rot(0,-side*pi/2,0),5.36,5.42,2.7,teal,Enum.Material.Slate,"WedgePart")
     end
@@ -208,13 +319,32 @@ function World.new(spawn,path,transit,lighting,terrain)
     local travel=transit.new(city,origin,path,function(group,id,pose,w,h,d,c,mat)
         return make(group,id,pose+origin,w,h,d,c,mat)
     end,sign)
+    local economy,night,lastLight=false,nil,nil
+    local detailFrame,cursor=0,1
+    local function updateDetails(limit)
+        local cam=workspace.CurrentCamera
+        local pos=cam and cam.CFrame and cam.CFrame.Position
+        for _=1,limit do
+            local item=details[cursor]
+            local far=pos and ((pos.X-origin.X-item.x)^2+(pos.Z-origin.Z-item.z)^2>145^2)
+            if item.group then
+                local target=if far then nil else distant
+                if item.group.Parent~=target then item.group.Parent=target end
+            elseif item.smoke then
+                item.smoke.Enabled=not economy and not far
+            elseif item.lamp then
+                item.lamp.Enabled=night==true and not economy and not far
+            end
+            cursor=cursor%#details+1
+        end
+    end
     local function quality(eco)
+        economy=eco
         distant.Parent=if eco then nil else city
-        for _,smoke in emitters do smoke.Enabled=not eco end
+        updateDetails(#details)
         terrain.WaterReflectance=if eco then 0.15 else 0.8
         lighting.GlobalShadows=not eco
     end
-    local night,lastLight
     local function tick(time,clockShift)
         local minutes=path.minutes(time,clockShift)
         local daylight=math.clamp(0.55+math.cos((minutes-720)*pi/720)*2.1,0,1)
@@ -233,6 +363,8 @@ function World.new(spawn,path,transit,lighting,terrain)
                 win.Material=if night then neon else Enum.Material.SmoothPlastic
             end
         end
+        detailFrame+=1
+        if detailFrame%6==0 then updateDetails(10) end
         local function hand(angle,y,z)
             local p=dial*rot(0,0,angle)*cf(0,y,z)
             return p+p.Position*(k-1)+shift+origin
@@ -242,6 +374,7 @@ function World.new(spawn,path,transit,lighting,terrain)
         return travel(time)
     end
     tick(0,0)
+    updateDetails(#details)
     city.Parent=workspace
     return tick,quality
 end

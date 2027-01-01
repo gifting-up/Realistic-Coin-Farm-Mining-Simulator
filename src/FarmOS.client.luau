@@ -1101,13 +1101,27 @@ local function createManager()
         end
     end
 end
+local cityUI=require(shared:WaitForChild("CityUI")).new({
+    player=player,gui=gui,event=event,farm=Farm,tr=tr,text=text,box=box,scroll=scroll,
+    ink=ink,tile=tile,mint=mint,sky=sky,white=white,
+    overlay=function(open,walking)
+        overlay.Enabled=not open
+        prompts.Enabled=walking
+        guiService.TouchControlsEnabled=walking
+        desktop.Visible=not open and type(screen)=="number"
+    end
+},require(shared:WaitForChild("Route")),require(shared:WaitForChild("CityLayout")),
+    require(shared:WaitForChild("StoreCatalog")),require(shared:WaitForChild("Residents")),require(shared:WaitForChild("CityGuide")))
 local function civicDesk()
     local route=require(shared:WaitForChild("Route"))
     local left,right=table.unpack(panes[9])
     local city,report=section(left),section(right)
     local station=text(left,10,42,384,44,17,white)
     local line=text(left,10,89,384,48,14,sky)
-    local zone=text(left,10,142,384,56,14,muted)
+    local zone=text(left,10,142,384,56,15,ink,mint)
+    zone.Name="CivicMap"
+    zone.Visible=cityUI.enabled
+    zone.Activated:Connect(cityUI.open)
     local range=text(right,10,42,384,36,16,mint)
     local totals=text(right,10,81,384,65,15,white)
     local trips=text(right,10,149,384,52,14,coral)
@@ -1120,7 +1134,7 @@ local function civicDesk()
         station.Text="T1    "..route.stations[if waitTime>0 then at else nextStop].."    ·    "..
             (if waitTime>0 then tr("отправление","departs") else tr("прибытие","arrives")).."   "..math.ceil(eta)..tr(" с"," s")
         line.Text=table.concat(route.stations,"   →   ")
-        zone.Text=tr("Остановки у гаража, набережной, центра и магазинов. Посадка у синей стойки.","Stops serve the garage, quay, city centre and shops. Board at the blue post.")
+        zone.Text=tr("Карта Цюриза  ·  Выбрать маршрут","Map of Tsyuriz  ·  Plan a route")
         report.Text=tr("Отчёт за ночь","Overnight report")
         local r=data.report
         range.Text=if r then clock(r.start).."   →   "..clock((r.start+r.minutes)%1440) else tr("Пока нет данных","No data yet")
@@ -1177,7 +1191,7 @@ update=function()
     hint.TextColor3=if alert or status=="warning" then coral else white
     hint.Text=if status=="warning" then save.Text
         elseif visit then
-            (if data.hints then tr("Синяя стойка — посадка. Зелёная — в гараж.","Blue post to board. Green post for garage.") else "")
+            (if data.hints then tr("Посадка у табло. К гаражу от скамьи.","Board at the display. Return at the bench.") else "")
         elseif alert then tr("Проверь охлаждение ПК 0","Check cooling on PC 0")..alert
         elseif not data.hints then ""
         elseif next(data.boxes) then
@@ -1347,7 +1361,7 @@ local function togglePause()
     event:FireServer(if screen=="pause" then "resume" else "pause")
 end
 guiService.MenuOpened:Connect(function()
-    if screen=="walk" or screen=="ride" or screen=="sleep" or type(screen)=="number" then event:FireServer("pause") end
+    if cityUI.active(screen) or screen=="walk" or screen=="ride" or screen=="sleep" or type(screen)=="number" then event:FireServer("pause") end
 end)
 pause.Activated:Connect(togglePause)
 osPause.Activated:Connect(togglePause)
@@ -1417,15 +1431,18 @@ local function createPanorama()
     leave.Activated:Connect(function()
         if screen=="ride" or screen=="sleep" then event:FireServer("close") end
     end)
-    local function sync(left)
+    local function sync(left,serverTime)
         if not started then
             started=true
             -- Ошибка декораций не должна блокировать вход, паузу и загрузку FarmOS.
             local ok,result,setQuality=pcall(world.new,spawnPosition,route,transit,game:GetService("Lighting"),workspace.Terrain)
             if ok then tick,quality=result,setQuality else warn("Tsyuriz",result) end
         end
-        local secondsNow=data.seconds
-        if not seconds or seconds<secondsNow or seconds>secondsNow+1.5 then seconds=secondsNow end
+        local secondsNow=serverTime or data.seconds
+        if not seconds or screen~=previous or math.abs(seconds-secondsNow)>0.12 then
+            seconds=secondsNow
+            if tick then tick(seconds,data.clockShift) end
+        end
         bedLeft=left or 0
         if screen=="ride" and previous=="walk" then chase=false end
         previous=screen
@@ -1449,6 +1466,7 @@ local function createPanorama()
         local awake=screen~="menu" and screen~="pause" and screen~="sleep"
         if awake then seconds=math.min(seconds+dt,data.seconds+1.4) end
         if screen=="sleep" then bedLeft-=dt end
+        cityUI.step(dt,seconds)
         delta+=dt
         if screen~="ride" and delta<(if low then 1/15 else 1/30) then return end
         effects(delta,spawnPosition,route.spacing,screen,data)
@@ -1477,7 +1495,7 @@ local function createPanorama()
                 local eye=spawnPosition+Vector3.new(route.originX+x*route.scale,9.5*route.scale+route.lift,route.originZ+z*route.scale-3)
                 camera.CFrame=CFrame.lookAt(eye,cab.Position+Vector3.new(0,1.3,0))
             else
-                camera.CFrame=cab*CFrame.new(0,2.28*route.scale,-2.62*route.scale)
+                camera.CFrame=cab*CFrame.new(0,4,-4)
             end
         elseif screen=="sleep" then
             camera.FieldOfView=66
@@ -1489,7 +1507,7 @@ local function createPanorama()
 end
 local syncWorld=createPanorama()
 
-event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,station)
+event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,station,receipt,wet,serverTime)
     visit=station
     local site=if nextScreen=="market" then 4 elseif nextScreen=="civic" then 9 else nil
     if site then nextScreen=1 end
@@ -1516,7 +1534,7 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
     local changed=kioskChanged or not data or (#data.pcs~=#snapshot.pcs or data.speaker~=snapshot.speaker)
     data,status,screen,spawnPosition=snapshot,storage,nextScreen,spawn
     if snapshot.lang~="" then lang=snapshot.lang end
-    syncWorld(sleepLeft)
+    syncWorld(sleepLeft,serverTime)
     historyUI.sample(data)
     if not data.pcs[2] and historyUI.tab==3 then historyUI.tab=1 end
     radio:sync(if data.speaker then emitter else nil,data.volume,screen=="pause" or screen=="menu" or screen=="sleep")
@@ -1525,6 +1543,7 @@ event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emi
     if changed then body.CanvasPosition=Vector2.zero end
     update()
     if changed then resize() end
+    cityUI.sync(data,screen,spawn,receipt,wet)
 end)
 update()
 while not data do event:FireServer("ready"); task.wait(1) end

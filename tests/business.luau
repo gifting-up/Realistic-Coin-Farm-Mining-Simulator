@@ -68,10 +68,25 @@ local function maintain()
 end
 while s.cash<(Farm.price+Farm.byId.desk.price)*600 and s.seconds<2000 do maintain() end
 print("Desk + tower affordable at second",s.seconds)
-assert(s.seconds<1226 and s.cash>=170*600)
+assert(s.seconds==876 and s.cash>=170*600)
 while s.cash<Farm.stationPrice*600 and s.seconds<2000 do maintain() end
 print("Complete PC 02 station affordable at second",s.seconds)
 assert(s.seconds==1226 and s.cash>=220*600)
+-- Одинаковая игра с одной необязательной тратой. Время на поход считаем отдельно.
+do
+    local control,initial=s,pc
+    for _,id in {"apple","pastry","suit"} do
+        s=table.clone(control)
+        pc=table.clone(initial)
+        s.city,s.pcs,s.history=StoreCatalog.new(),{pc},{}
+        local item=StoreCatalog.items[id]
+        assert(StoreService.apply(s,item.storeId,{storeId=item.storeId,itemId=id,count=1,requestId=1,action="buy"})=="ok")
+        while Farm.available(s)<Farm.stationPrice*600 and s.seconds<2000 do maintain() end
+        assert(s.seconds>1226 and s.seconds<1400 and Farm.available(s)>=Farm.stationPrice*600)
+        print("Extra purchase",id,"station at",s.seconds,"delay",s.seconds-1226)
+    end
+    s,pc=control,initial
+end
 local before=s.cash
 act("buy")
 assert(#s.pcs==1 and s.cash==before)
@@ -393,7 +408,7 @@ assert(Farm.inUse(auto,"gpu2")==1 and Farm.valid(auto))
 assert(auto.cash==balance and auto.held==reserved)
 
 -- Загрузка профиля до альфы и отчёта после ночной смены с двумя ПК.
-assert(Farm.version=="v0.1.0" and Farm.internalVersion=="v0.10")
+assert(Farm.version=="v0.2.0" and Farm.internalVersion=="v0.20")
 auto.paper=nil
 assert(Farm.load(auto) and auto.paper==1 and not auto.report and auto.cash==balance)
 auto.paper=0
@@ -412,3 +427,72 @@ assert(not Farm.load(auto))
 auto.report.start=0
 auto.report.minutes=-1
 assert(not Farm.load(auto))
+
+-- Профили 0.1.0, удалённая модель и повторная миграция.
+local oldCity=Farm.new()
+oldCity.city=nil
+oldCity.cash,oldCity.held,oldCity.stock=123456,123,77
+oldCity.boxes.desk=true
+assert(Farm.load(oldCity) and oldCity.city.version==1)
+oldCity.city.inventory.retired=1
+oldCity.city.shelf[2]={id="retired",turn=2}
+oldCity.city.outfit="retired"
+assert(Farm.load(oldCity) and Farm.load(oldCity))
+assert(oldCity.city.shelf[2].id=="" and oldCity.city.outfit=="default" and not oldCity.city.inventory.retired)
+assert(oldCity.boxes.desk and oldCity.held==123 and oldCity.stock==77 and oldCity.cash==123456)
+local player=Farm.new()
+local function request(zone,id,action,slot)
+    return StoreService.apply(player,zone,{storeId=zone,itemId=id,count=1,requestId=player.city.sequence+1,action=action,slot=slot})
+end
+assert(request("grocery","pastry","buy")=="ok" and player.held==1800)
+assert(request("grocery","pastry","buy")=="owned")
+assert(request("cooking","pastry","cook")=="stage")
+assert(request("fridgeStore","pastry","store")=="ok")
+assert(request("cooking","pastry","cook")=="ok")
+assert(request("cooking","pastry","cook")=="stage")
+for _=1,10 do Farm.tick(player) end
+assert(Farm.load(player) and player.city.food.pastry=="oven" and player.city.readyAt==30)
+assert(request("tableFood","pastry","serve")=="stage")
+for _=1,20 do Farm.tick(player) end
+assert(player.city.food.pastry=="ready" and request("tableFood","pastry","serve")=="ok")
+assert(request("tableFood","pastry","serve")=="stage" and request("tableFood","pastry","eat")=="ok")
+assert(request("grocery","apple","trial")=="ok" and player.held==1800)
+assert(request("fridgeStore","apple","store")=="ok" and player.city.quest=="done")
+assert(request("tableFood","apple","serve")=="ok" and request("tableFood","apple","eat")=="ok")
+assert(Farm.load(player) and request("grocery","apple","trial")=="invalid")
+assert(request("clothes","cap","buy")=="ok" and request("wardrobe","cap","apply")=="ok")
+assert(request("hardware","wood","buy")=="ok" and request("finishes","wood","apply")=="ok")
+assert(request("toys","tram","buy")=="ok" and request("shelf","tram","place",1)=="ok")
+assert(request("shelf","tram","place",2)=="slot" and request("shelf","tram","rotate",1)=="ok")
+assert(request("lighting","night","light")=="ok" and Farm.load(player))
+assert(player.city.shelf[1].turn==1 and player.city.light=="night" and player.city.finish=="wood" and player.city.outfit=="cap")
+assert(request("shelf","tram","remove",1)=="ok" and request("shelf","tram","place",2)=="ok")
+assert(player.held==19*600 and Farm.available(player)==21*600)
+assert(request("wardrobe","default","apply")=="ok" and request("finishes","default","apply")=="ok")
+assert(request("wardrobe","cap","apply")=="ok" and request("finishes","wood","apply")=="ok")
+player.stock=120
+Farm.command(player,"sell",1)
+assert(player.held==0 and player.cash==31*600 and player.city.inventory.cap==1)
+-- Состояние выпечки переносит прерывание сна в том же масштабе времени, что и ферма.
+do
+    local a=Farm.new()
+    a.city={version=1,inventory={pastry=1},food={pastry="oven"},readyAt=30}
+    a.report={start=600,minutes=0,stock=0,due=0,rent=0,trip1=-1,trip2=-1}
+    assert(Farm.load(a) and Farm.load(a) and a.city.shelf[3].id=="")
+    Farm.sleepTick(a,29)
+    assert(Farm.load(a) and a.city.food.pastry=="oven" and a.report.minutes==29)
+    Farm.sleepTick(a,1)
+    assert(a.city.food.pastry=="ready" and a.report.minutes==30)
+    a.city.version=2
+    assert(not Farm.load(a))
+end
+do
+    local s=Farm.new()
+    local function taskAction()
+        return StoreService.apply(s,"walk",{requestId=s.city.sequence+1,storeId="walk",itemId="evening",action="quest",count=1})
+    end
+    assert(taskAction()=="ok" and s.city.quest=="visit")
+    assert(taskAction()=="ok" and s.city.paused)
+    assert(Farm.load(s) and taskAction()=="ok" and not s.city.paused)
+    assert(s.held==0 and s.cash==40*600)
+end

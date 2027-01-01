@@ -1,7 +1,8 @@
 --!strict
+local Catalog=require(script.Parent:WaitForChild("StoreCatalog"))
 local Farm = {}
-Farm.version = "v0.1.0"
-Farm.internalVersion = "v0.10"
+Farm.version = "v0.2.0"
+Farm.internalVersion = "v0.20"
 Farm.price = 140
 Farm.coin = 10
 Farm.speakerPrice = 25
@@ -102,7 +103,7 @@ type Machine = typeof(machine())
 type Report = {start:number,minutes:number,stock:number,due:number,rent:number,trip1:number,trip2:number}
 
 function Farm.new()
-    return {paper=1,report=nil :: Report?,alarm=7,ecoView=false,clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
+    return {city=Catalog.new(),paper=1,report=nil :: Report?,alarm=7,ecoView=false,clockShift=0,speaker=false,volume=80,rent=0,history={} :: {Sale},
         boxes={} :: Owned, gear={} :: Owned, parts={} :: Owned,
         cash=24000, stock=0, seconds=0, sold=false, repaired=false,
         lang="", light=false, hints=true, due=0, held=0, pcs={machine()}, layout=3, reserve=nil :: Machine?}
@@ -281,11 +282,12 @@ end
 function Farm.valid(value:any):boolean
     if type(value)~="table" then return false end
     for key,default in Farm.new() :: {[string]:any} do
-        local optional=key=="paper" or key=="alarm" or key=="ecoView" or key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
+        local optional=key=="city" or key=="paper" or key=="alarm" or key=="ecoView" or key=="clockShift" or key=="layout" or key=="light" or key=="hints" or key=="due" or key=="held"
             or key=="rent" or key=="history" or key=="speaker" or key=="volume"
             or key=="boxes" or key=="parts" or key=="gear"
         if not (optional and value[key]==nil) and type(value[key])~=type(default) then return false end
     end
+    if not Catalog.valid(value.city) then return false end
     if (value.due or 0)<0 or (value.held or 0)<0 then return false end
     if (value.rent or 0)<0 or (value.volume or 0)<0 or (value.volume or 0)>100 then return false end
     if value.history then
@@ -350,6 +352,7 @@ end
 
 function Farm.load(value:any):State?
     if not Farm.valid(value) then return nil end
+    value.city=Catalog.load(value.city)
     if value.light==nil then value.light=false end
     if value.hints==nil then value.hints=true end
     value.rent=value.rent or 0
@@ -451,6 +454,7 @@ function Farm.tick(s: State)
     -- Один гараж независимо от числа включённых компьютеров.
     if occupied then s.rent+=Farm.rentPerMinute*10 end
     s.seconds += 1
+    Catalog.tick(s.city,s.seconds)
 end
 
 -- Отчёт является разницей счётчиков за ночь, повторного начисления нет.

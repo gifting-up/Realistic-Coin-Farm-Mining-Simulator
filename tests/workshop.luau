@@ -130,10 +130,10 @@ root.Position=v(200,4,0)
 assert(room.outside(player))
 assert(#find("Name","PlatformSolid")==30)
 assert(#find("Name","Footbridge")==3 and #find("Name","Timetable")==6)
-assert(#find("Name","BuildingCore")==#Route.blocks and #find("Name","CityTerminal")==2)
+assert(#find("Name","BuildingCore")==#CityLayout.houses and #find("Name","CityTerminal")==6)
 for i=1,6 do
     local x,z,side=Route.landing(i)
-    root.Position=v(x,4.7,z+3.75)
+    root.Position=v(x,4.7,z+1)
     assert(room.within(player,i,"board") and room.zone(player)==i and not room.outside(player))
     root.Position=v(x+side*35,6.6,z)
     assert(not room.outside(player) and not room.zone(player))
@@ -218,6 +218,156 @@ room.apartment.step(3,player)
 assert(gate.CanCollide and math.abs(gate.CFrame.Position.Y-0.5)<1e-4)
 for _,panel in panels do assert(panel.CanCollide and (panel.CFrame.Position-panel.Position).Magnitude<1e-4) end
 
+-- Проверяем не только наличие деталей, но и свободные объёмы.
+for _,name in {"Fridge","Stove","OvenCavity","Bowl","BowlInset"} do assert(#find("Name",name)==0,name) end
+assert(#find("Name","Rack")==4 and #find("Name","ClearDrawer")==5 and #find("Name","DoorPocket")==4)
+for _,id in {"Rack","OvenGuide","OvenGrate","BakingTray"} do
+    for _,p in find("Name",id) do assert(p.Size.Z>=2.4,id) end
+end
+assert(#find("Name","BowlSection")==60 and #find("Name","RimSeat")==20)
+assert(one("Name","BowlWater").Position.Y<find("Name","RimSeat")[1].Position.Y-0.8)
+local function clear(x,y,z,w,h,d)
+    local box={Position=v(x,y,z),Size=v(w,h,d)}
+    for _,p in items do
+        if p.Position and p.Size and p.Transparency~=1 and p.ClassName=="Part" then
+            -- В цилиндре ось вдоль X, после поворота на 90° высотой становится Size.X.
+            local shape=p
+            if p.Orientation and p.Orientation.Z==90 then
+                shape={Position=p.Position,Size=v(p.Size.Y,p.Size.X,p.Size.Z)}
+            end
+            assert(not overlaps(shape,box),p.Name or p.ClassName)
+        end
+    end
+end
+clear(6.29,3.54,34.9,2.77,1.08,1.87)
+clear(6.29,7.36,34.9,2.77,0.68,1.87)
+clear(2.3,1.99,34.9,2.53,0.89,2.31)
+clear(12.2,1.55,33.54,0.7,0.85,0.84)
+assert(one("Name","StreetDoor").Size.Z>=5 and one("Name","StreetDoor").Size.Y>=8)
+assert(one("Name","OakDoor").Size.X>=5 and one("Name","OakDoor").Size.Y>=8)
+for _,x in {-9.6,1.61,12.2} do clear(x,4.1,20,5,8,1) end
+assert(#find("Name","RoofSlope")==2 and #find("Name","ApartmentWindow")==3)
+local function testDoor(id)
+    local leaf=one("Name",id.."Prompt").Parent
+    local bulb=one("Name",id.."Bulb"):GetChildren()[1]
+    assert(not bulb.Enabled)
+    room.apartment.toggle(player,id)
+    for i=1,16 do
+        room.apartment.step(0.04,player)
+        local m=leaf.CFrame
+        for _,piece in leaf.Parent:GetChildren() do
+            if piece.Position then
+                local delta=piece.Position-leaf.Position
+                for _,x in {-0.5,0.5} do
+                    for _,z in {-0.5,0.5} do
+                        local corner=(m*CFrame.new(delta+v(piece.Size.X*x,0,piece.Size.Z*z))).Position
+                        assert(corner.X<8.6 and corner.Z<33.77,"fridge sweep")
+                    end
+                end
+            end
+        end
+    end
+    assert(bulb.Enabled and leaf.CFrame.Position.X>7.7 and leaf.CFrame.Position.Z<31.6)
+    room.apartment.toggle(player,id)
+    room.apartment.step(1,player)
+    assert(not bulb.Enabled and (leaf.CFrame.Position-leaf.Position).Magnitude<1e-4)
+end
+testDoor("fridge")
+testDoor("freezer")
+local glass=one("Name","OvenGlass")
+room.apartment.toggle(player,"oven")
+room.apartment.step(1,player)
+assert(glass.CFrame.Position.Z<32.3 and math.abs(glass.CFrame.r[5])<0.13)
+assert(glass.CFrame.Position.Y>0.38 and glass.CFrame.Position.Y<0.72)
+room.apartment.toggle(player,"oven")
+room.apartment.step(1,player)
+assert((glass.CFrame.Position-glass.Position).Magnitude<1e-4)
+local seat=one("Name","ToiletSeat")
+assert(seat.Disabled and not seat.CanTouch)
+seat.Sit=function(self,h) self.Occupant=h; self.OccupantChanged.fire() end
+root.Position=v(12,3,31)
+room.apartment.toggle(player,"toilet")
+assert(seat.Occupant==human and not one("Name","toiletPrompt").Enabled)
+seat.Occupant=nil
+seat.OccupantChanged.fire()
+assert(seat.Disabled and one("Name","toiletPrompt").Enabled)
+for id,pos in {wardrobe=v(-11,3,24),shelf=v(-11,3,-3),fridgeStore=v(5.4,3,31),
+    cooking=v(2.3,3,31),tableFood=v(2,3,24),lighting=v(5,3,16),finishes=v(13,3,17)} do
+    local p=one("Name",id.."Prompt")
+    root.Position=pos
+    assert(p.RequiresLineOfSight and p.ClickablePrompt and p.ActionText~="" and room.apartment.near(player,id),id)
+    p.Triggered.fire(player)
+    assert(opened==id)
+    root.Position=v(98,3,47)
+    assert(not room.apartment.near(player,id))
+end
+for id,pos in {wardrobe=v(-17,4,24),shelf=v(-17,3,-3),fridgeStore=v(5,3,38),
+    cooking=v(2,3,37.4),lighting=v(5,3,12),finishes=v(17,4,17),alarm=v(-3,3,35),
+    kitchen=v(5.4,3,19),bath=v(8,3,20.5),bedroom=v(-3,3,20.5),hall=v(-6,4,12)} do
+    root.Position=pos
+    assert(not room.apartment.near(player,id),id)
+end
+local ovenLight
+for _,l in one("Name","OvenBulb"):GetChildren() do
+    if l.ClassName=="PointLight" then ovenLight=l end
+end
+assert(ovenLight and not ovenLight.Enabled)
+local city=data.city
+local pc=data.pcs[1]
+pc.on,pc.heat,pc.turbo=true,52,true
+city.light,city.finish="night","paint"
+city.food={apple="fridge",juice="fridge",pastry="freezer"}
+city.shelf={{id="tram",turn=0},{id="tug",turn=2},{id="robot",turn=3}}
+room.update(data)
+assert(one("Name","FarmReadout1").Text:find("52 °C") and one("Name","FarmReadout2").Text:find("Нет ПК"))
+assert(pc.on and off.ActionText=="Включить свет" and one("Name","FinishWall").Color[1]==107)
+assert(one("Name","Fruit").Position.Y>3 and one("Name","Puff").Position.Y>7)
+assert(one("Name","MiniTram") and one("Name","MiniTug") and one("Name","MiniRobot"))
+local models=#items
+for _=1,8 do room.update(data) end
+assert(#items==models)
+local miniature=one("Name","MiniTram")
+city.shelf[1].turn=1
+city.light,city.finish,city.food.pastry="work","tile","oven"
+room.update(data)
+assert(miniature.destroyed and find("Name","T1Body")[2].Orientation.Y==90)
+assert(off.ActionText=="Выключить свет" and one("Name","FinishWall").Color[1]==223)
+assert(one("Name","FinishFloor").Material=="Marble")
+assert(find("Name","Puff")[2].Position.Y<2 and ovenLight.Enabled)
+room.apartment.toggle(player,"kitchen")
+room.update(data)
+assert(off.ActionText=="Включить свет")
+data.lang="en"
+city.light,city.finish,city.food.pastry="evening","wood","ready"
+room.update(data)
+assert(not ovenLight.Enabled and one("Name","cookingPrompt").ActionText=="Baking")
+assert(off.ActionText=="Lights off" and one("Name","FinishFloor").Material=="WoodPlanks")
+city.food.pastry="table"
+city.shelf[1]={id="",turn=0}
+room.update(data)
+assert(find("Name","Puff")[4].Position.Z==26.35 and find("Name","MiniTram")[2].destroyed)
+
+-- У ворот остаётся коридор шириной 13+2+2, лестницы примыкают к торцам перронов.
+local cfg=Route.stop
+assert(#find("Name","StationStair")==36)
+for i,deck in find("Name","Promenade") do
+    local x,z=Route.landing(i)
+    assert(math.abs(deck.Position.X-x)<0.001 and math.abs(deck.Position.Z-z)<0.001)
+    for _,k in {-1,1} do
+        for j=1,3 do
+            local stair=find("Name","StationStair")[(i-1)*6+(if k<0 then 0 else 3)+j]
+            assert(math.abs(stair.Position.Z-z-k*(cfg.length/2+(j-0.5)*cfg.stair))<0.001)
+            assert(stair.Size.X>=6 and stair.Size.Y==cfg.level*(1-j/4) and stair.Size.Y/2==stair.Position.Y)
+        end
+    end
+end
+local corridor={Position=v(22,5,4),Size=v(12,10,17)}
+for _,id in {"Promenade","StationStair","Timetable","PlatformSolid","TreeTrunk"} do
+    for _,p in find("Name",id) do assert(not overlaps(p,corridor),id) end
+end
+local exitX,exitZ=Route.disembark(1)
+assert(exitX<28 and exitX>16 and exitZ< -4.5)
+
 -- Пешеходный обход на сетке в один stud. Обе наружные двери открыты.
 -- Отбрасываем проёмы уже двух stud и зоны без пола, в том числе русло реки.
 local blocked,visited={},{}
@@ -232,7 +382,8 @@ area(0,-56,384,47,true)
 for _,x in Route.bridges do area(x,-56,8,48,nil) end
 area(0,12,33,51,true)
 for _,b in items do
-    if b.Parent==district and b.Position and b.Size and b.CanCollide~=false then
+    if b.Parent==district and b.Position and b.Size and b.CanCollide~=false
+        and b.Name~="Promenade" and b.Name~="StationStair" then
         local y=b.Position.Y
         if y+b.Size.Y/2>1.8 and y-b.Size.Y/2<5.4 then
             area(b.Position.X,b.Position.Z,b.Size.X+2,b.Size.Z+2,true)
@@ -261,4 +412,19 @@ for i,stop in Route.stations do
     room.arrive(player,i)
     local landing=root.CFrame.Position
     assert(visited[cell(math.round(landing.X),math.round(landing.Z))],stop)
+end
+
+
+-- Координаты отсчитываются один раз от города, смещение применяется и на сервере.
+for _,slot in {1,4} do
+    local base=(slot-1)*Route.spacing
+    local r=if slot==1 then room else Room.new(slot,function() end,function() end,Farm,"ru-RU",Home,Route,District)
+    for _,sample in {{-4,-56,false},{-9,-56,false},{-9,0,true},{-18.2,-56,true}} do
+        root.Position=v(base,sample[1],sample[2])
+        assert(r.outside(player)==sample[3],"water slot "..slot)
+    end
+    root.Position=v(base+2.3,3,31)
+    assert(r.apartment.near(player,"cooking"))
+    root.Position=v(base+Route.spacing+2.3,3,31)
+    assert(not r.apartment.near(player,"cooking") and r.outside(player))
 end

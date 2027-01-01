@@ -1,3 +1,6 @@
+local CityLayout=require(game:GetService("ReplicatedStorage"):WaitForChild("CityLayout"))
+local TransportCollision=require(script.Parent.TransportCollision)
+local WorkshopTech=require(script.Parent.WorkshopTech)
 local Room={}
 local rgb=Color3.fromRGB
 local steel=rgb(54,73,93)
@@ -15,6 +18,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local model=Instance.new("Model")
     model.Name="Workshop_"..slot
     local offset=Vector3.new((slot-1)*path.spacing,0,0)
+    CityLayout.water(offset,workspace.Terrain)
     local parent=model
     local function decorative(b)
         b.CanCollide=false
@@ -94,41 +98,50 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     district.Parent=model
     parent=district
     local public=District.new(path,part,sign,interact)
+    local moveTransport=TransportCollision.new(district,path,offset)
     for i,name in path.stations do
         local x,z,side=path.landing(i)
-        local y=path.lift+1.95*path.scale
-        local deck=part(x+side*0.9,y/2-0.03,z,7.7,y,11.8*path.scale,steel,Enum.Material.Concrete)
+        local cfg=path.stop
+        local y=cfg.level
+        local deck=part(x,y/2,z,cfg.width,y,cfg.length,steel,Enum.Material.Concrete)
         deck.Name="Promenade"
         for _,k in {-1,1} do
             for n=1,3 do
                 local h=y*(1-n/4)
-                part(x+side*0.85,h/2,z+k*(path.scale*5.9+n-0.5),7.4,h,1,steel,Enum.Material.Concrete).Name="StationStair"
+                part(x,h/2,z+k*(cfg.length/2+(n-0.5)*cfg.stair),cfg.width,h,cfg.stair,steel,Enum.Material.Concrete).Name="StationStair"
             end
         end
-        -- Физические опоры и скамья совпадают с локальными элементами Transit.
-        local k=path.scale
+        -- Визуальные элементы Transit используют ту же систему координат перрона.
         local function support(dx,dy,dz,w,h,d)
-            local p=part(x+side*dx*k,path.lift+dy*k,z+dz*k,w*k,h*k,d*k,steel)
+            local p=part(x+side*dx,y+dy,z+dz,w,h,d,steel)
             p.Transparency=1
             p.Name="PlatformSolid"
             return p
         end
-        for _,signZ in {-1,1} do support(1.13,5.16,signZ*5.45,0.19,6.44,0.22) end
-        support(0.61,2.88,0,1.4,0.2,5.4)
-        support(1.28,3.54,0,0.16,1.36,5.4)
-        local awning=support(0.05,8.48,0,3.65,0.24,12.8)
+        for _,k in {-1,1} do support(2.94,5.2,k*9.72,0.34,10.4,0.34) end
+        local bench=support(2.41,1.56,0,1.96,0.32,8)
+        support(3.28,2.52,0,0.22,1.9,8)
+        local awning=support(0,10.5,0,cfg.width,0.36,cfg.length)
         lamp(awning,rgb(238,232,215),14,0.42)
-        local marker=part(x-side*2.31,y+1.52,z+3.75,0.42,3.04,0.42,blue,metal)
-        local back=part(x+side*3.86,y+1.52,z-4.3,0.46,3.04,0.46,green,metal)
-        local board=boardingPrompt(marker,"board")
-        board.ObjectText="T1  ·  "..name
-        local exit=boardingPrompt(back,"return")
-        local info=part(x+side*0.74,y+7.82,z-6.55,6.1,1.56,0.2,dark,metal)
+        local info=part(x,y+8.45,z-6.55,6.1,1.56,0.2,dark,metal)
         info.Name="Timetable"
-        part(x+side*0.74,y+9.58,z-6.55,0.09,2.01,0.1,steel,metal)
-        local label=sign(info,"T1",green)
-        stops[i]={landing=offset+Vector3.new(x-side*1.25,y+3.4,z+6.75),board=board,exit=exit,
-            x=x,z=z,side=side,label=label}
+        part(x,y+9.77,z-6.55,0.09,1.1,0.1,steel,metal)
+        local function promptAt(source,id,dx,dz)
+            local point=offset+Vector3.new(x+side*dx,y+2.5,z+dz)
+            local attachment=Instance.new("Attachment")
+            attachment.Name=id.."Action"
+            attachment.Position=point-source.Position
+            attachment.Parent=source
+            local prompt=boardingPrompt(attachment,id)
+            prompt.Enabled=false
+            return prompt,point
+        end
+        local board,boardAt=promptAt(info,"board",-1.92,0)
+        board.ObjectText="T1  ·  "..name
+        local exit,exitAt=promptAt(bench,"return",0.85,-5.7)
+        local tx,tz=path.disembark(i)
+        stops[i]={landing=offset+Vector3.new(tx,y+3.4,tz),board=board,exit=exit,
+            actions={board=boardAt,exit=exitAt},x=x,z=z,side=side,label=sign(info,"T1",green)}
     end
     parent=model
     local function zone(player)
@@ -143,6 +156,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local function atTerminal(player,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         return root and public[id] and (root.Position-public[id].Position).Magnitude<=8
+            and CityLayout.atCounter(id,root.Position-offset)
     end
     local function arrive(player,i)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -159,28 +173,74 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local human=char:FindFirstChildOfClass("Humanoid")
         if human and not human.Sit then human.Sit=true end
         root.Anchored=true
-        local s=path.tram(time)
-        local x,z,fx,fz=path.chord(s)
-        local base=offset+Vector3.new(path.originX,path.lift+2.23*path.scale,path.originZ)
-        local cab=CFrame.lookAt(base+Vector3.new(x,0,z)*path.scale,base+Vector3.new(fx,0,fz)*path.scale)
-        root.CFrame=cab*CFrame.new(path.passenger())
+        root.AssemblyLinearVelocity=Vector3.zero
+        root.AssemblyAngularVelocity=Vector3.zero
+        root.CFrame=(path.poseAt(time,"T1")+offset)*CFrame.new(path.passenger())
     end
     local function unseat(player)
         local char=player.Character
         local human=char and char:FindFirstChildOfClass("Humanoid")
+        local root=char and char:FindFirstChild("HumanoidRootPart")
         if human then human.Sit=false end
+        if root then root.Anchored=false end
     end
     local function within(player,i,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not root or not stops[i] then return false end
-        return (root.Position-stops[i][id].Parent.Position).Magnitude<=5.7
+        local stop=stops[i]
+        if not root or not stop or not stop.actions[id] or root.Anchored then return false end
+        local p=root.Position-offset
+        return math.abs(p.X-stop.x)<=path.stop.width/2+0.4 and p.Y>path.stop.level
+            and (root.Position-stop.actions[id]).Magnitude<=5.7
     end
     local function outside(player)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         if not root then return false end
         local pos=root.Position-offset
-        -- Восстановление только при падении под карту, в реку или за границу своего района.
-        return pos.Y<0.15 or pos.Y>120 or math.abs(pos.X)>191 or pos.Z< -379 or pos.Z>103
+        return CityLayout.outside(pos.X,pos.Y,pos.Z)
+    end
+    local function swimming(player)
+        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not root or outside(player) then return false end
+        local p=root.Position-offset
+        return p.Y<=CityLayout.river.surface+2.5 and CityLayout.inRiver(p.X,p.Y,p.Z)
+    end
+    local function rescue(player)
+        if not swimming(player) then return false end
+        local root=player.Character:FindFirstChild("HumanoidRootPart")
+        local p=root.Position-offset
+        local nearest=CityLayout.nearestExit(p.X,p.Z)
+        if not nearest then return false end
+        local function tryExit(target)
+            local at=CFrame.new(offset+Vector3.new(target.x,3.7,target.z))
+            if workspace.GetPartBoundsInBox then
+                for _,b in workspace:GetPartBoundsInBox(at,Vector3.new(3.4,5.8,3.4)) do
+                    if b.CanCollide and not b:IsDescendantOf(player.Character) then return false end
+                end
+            end
+            unseat(player)
+            root.AssemblyLinearVelocity=Vector3.zero
+            root.AssemblyAngularVelocity=Vector3.zero
+            root.CFrame=at
+            return true
+        end
+        if tryExit(nearest) then return true end
+        for _,target in CityLayout.exits do
+            if target~=nearest and target.side==nearest.side and tryExit(target) then return true end
+        end
+        return false
+    end
+    local lastScreen,activeBoard
+    local function transportStep(player,time,screen,jump)
+        moveTransport(player,time,screen,jump,arrive)
+        local _,at=path.tram(time)
+        local enabled=screen=="walk" and path.open(time) and at or nil
+        if enabled~=activeBoard or lastScreen~=screen then
+            for i,stop in stops do
+                stop.board.Enabled=i==enabled
+                stop.exit.Enabled=screen=="walk"
+            end
+            lastScreen,activeBoard=screen,enabled
+        end
     end
     local function near(player,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -343,10 +403,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     part(0,3.9,-12,32,0.22,1,white)
     for x=-15,15,5 do part(x,7.3,-12.2,0.25,7,0.42,dark) end
     strip(0,11,-11.92,30)
-    -- Настенная разметка вместо отдельной стойки магазина.
-    for i,c in spectrum do
-        part(12+(i-2)*1.25,2,-11.8,0.78,3,0.12,c,neon).Orientation=Vector3.new(0,0,-20)
-    end
+    local updateEquipment=WorkshopTech.workshop(model,offset,farm)
     local stations={}
     local models={}
     local function install(i)
@@ -358,10 +415,14 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local x=if i==1 then -6 else 5.5
         local tower=x-2.96
         local main=i==1
-        local graphite=rgb(39,44,52)
+        local graphite=rgb(52,51,50)
         local rubber=rgb(19,23,29)
-        local silver=rgb(148,159,168)
-        local trim=if main then white else graphite
+        local silver=rgb(184,185,176)
+        local trim=if main then rgb(105,101,96) else rgb(68,71,73)
+        local ivory=rgb(233,225,199)
+        local pcb=if main then rgb(64,135,94) else rgb(32,99,81)
+        local printFace=WorkshopTech.print
+        local right=Enum.NormalId.Right
         local leds={}
         -- Декоративные детали не участвуют в столкновениях и поиске пути.
         local function detail(name,px,y,z,w,h,d,c,mat)
@@ -388,7 +449,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             end
             if main then strip(x,2.73,-7.55,8.45) end
             part(x,0.06,-8.05,8.45,0.06,5.8,dark)
-            detail("DeskMat",x+1.23,3.19,-8.68,5.68,0.026,2.22,if main then dark else rubber)
+            detail("DeskMat",x+1.23,3.19,-8.68,5.68,0.026,2.22,if main then dark else rubber,Enum.Material.Fabric)
+            detail("DeskEdge",x,3.01,-7.407,8.48,0.187,0.041,if main then rgb(164,103,54) else graphite,Enum.Material.Wood)
+            detail("CableBasket",x,2.613,-11.266,6.192,0.461,0.521,graphite,metal)
             detail("Grommet",x+2.42,3.20,-10.96,0.26,0.05,0.27,rubber)
         end
         local chairModel
@@ -440,7 +503,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             part(mx,3.26,-10.65,2.08,0.16,1.17,graphite,metal)
             part(mx,4.02,-10.78,0.36,1.55,0.34,if main then graphite else silver,metal)
             detail("StandInlay",mx,3.79,-10.59,0.12,0.72,0.04,rubber)
-            part(mx,cy,-10.6,width+2*bezel,height+2*bezel,0.28,rubber)
+            part(mx,cy,-10.6,width+2*bezel,height+2*bezel,0.28,rubber,metal)
+            local shield=detail("DisplayShell",mx,cy,-10.835,width*0.86,height*0.79,0.18,trim,metal)
+            WorkshopTech.grid(shield,Enum.NormalId.Front,20,7,rubber,"|")
+            detail("DisplayLine",mx,cy+height/2+bezel*0.55,-10.449,width,0.027,0.025,trim,metal)
             detail("MonitorChin",mx,4.15,-10.42,width+2*bezel,0.22,0.12,graphite)
             for j=1,4 do
                 detail("MonitorButton",mx+width/2-0.18-j*0.14,4.14,-10.345,0.08,0.04,0.04,silver)
@@ -459,7 +525,8 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             local kx=x+0.86
             wire(kx,-8.97,x+2.42,-9.76)
             local boardWidth=if main then 3.19 else 3.92
-            detail("Keyboard",kx,3.263,-8.47,boardWidth,0.12,1.24,graphite)
+            detail("Keyboard",kx,3.263,-8.47,boardWidth,0.12,1.24,trim,metal)
+            detail("KeyboardEdge",kx,3.267,-7.846,boardWidth-0.1,0.061,0.021,if main then ivory else silver,metal)
             local first=kx-boardWidth/2+0.18
             local function key(px,z,span,color)
                 detail("Keycap",px+(span-1)*0.105,3.375,z,0.21*span-0.033,0.105,0.177,color)
@@ -468,7 +535,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 local shift=({0,0.25,0.5,1.25})[row]
                 local count=({12,12,11,10})[row]
                 local z=-9.105+row*0.215
-                local cap=if main then rgb(96,116,132) else rgb(62,68,76)
+                local cap=if main then rgb(182,185,177) else rgb(87,92,93)
                 if shift>0 then key(first,z,1+shift,steel) end
                 for col=1,count do
                     local hot=main and ((row==2 and col==2) or (row==3 and col<=3))
@@ -499,7 +566,8 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             casing.Parent=station
             parent=casing
             casing.PrimaryPart=detail("MouseBase",mouse,3.251,-8.49,0.69,0.098,1.17,rubber)
-            detail("MousePalm",mouse,3.465,-8.26,0.64,0.134,0.64,graphite)
+            detail("MousePalm",mouse,3.442,-8.26,0.656,0.21,0.716,trim).Shape=Enum.PartType.Ball
+            detail("MouseSeam",mouse,3.406,-8.672,0.584,0.05,0.032,rubber)
             detail("MouseCableBoot",mouse,3.26,-9.048,0.103,0.099,0.212,rubber)
             detail("DPI",mouse,3.55,-8.51,0.081,0.046,0.13,if main then blue else silver)
             for k=0,1 do
@@ -532,7 +600,8 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             shell.Transparency=1
             component("SidePanel",0.045,5.51,0,0.09,4.66,4.01,trim)
             for _,k in {-1,1} do
-                component("Rim",1.14,5.51+2.25*k,0,2.1,0.16,4.01,trim)
+                component("RoofRail",1.14+0.957*k,7.76,0,0.185,0.16,4.01,trim)
+                component("RoofEnd",1.14,7.76,1.89*k,1.73,0.16,0.23,trim)
                 component("EndPlate",1.14,5.51,k*1.95,2.1,4.34,0.11,if k==1 then graphite else trim)
                 component("Seal",2.22,5.51,k*1.9,0.06,4.34,0.19,rubber)
                 component("GlassEdge",2.224,5.51+k*2.18,0,0.04,0.044,3.8,blue)
@@ -540,21 +609,26 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                     component("CaseScrew",2.26,5.51+j*2.06,1.9*k,0.02,0.1,0.1,silver).Shape=Enum.PartType.Cylinder
                 end
             end
+            component("Rim",1.14,3.26,0,2.1,0.16,4.01,trim)
+            WorkshopTech.chassis(component,detail,tower,z0,farm.specs[i])
             local glass=component("CaseGlass",2.16,5.51,0,0.05,4.32,3.77,rgb(53,99,123),Enum.Material.Glass)
-            glass.Transparency=0.72
+            glass.Transparency=0.83
             glass.Reflectance=0.055
             local stripLight=component("CaseLight",1.82,7.63,0,0.14,0.05,3.54,if main then blue else white,neon)
             lamp(stripLight,rgb(203,233,255),3.5,0.42)
-            component("Mainboard",0.19,6,-0.13,0.15,3.1,3.32,if main then dark else rubber)
+            local motherboard=component("Mainboard",0.19,6,-0.13,0.15,3.1,3.32,pcb,Enum.Material.SmoothPlastic)
+            WorkshopTech.grid(motherboard,right,21,21,rgb(147,171,103),".")
             for n=1,7 do
                 component("VRM",0.345,7.36,-1.59+n*0.22,0.14,0.15,0.14,steel)
                 component("SinkFin",0.41,5.69+n*0.18,-1.44,0.27,0.082,0.42,silver)
             end
-            component("PCIe",0.34,4.93,-0.14,0.14,0.14,2.76,graphite)
-            component("NVMe",0.32,5.387,-0.42,0.09,0.13,1.48,green)
+            component("PCIe",0.34,4.93,-0.14,0.14,0.14,2.76,ivory)
+            component("NVMe",0.32,5.387,-0.42,0.09,0.13,1.48,pcb)
             for j=0,3 do component("Flash",0.38,5.387,-0.93+0.31*j,0.026,0.107,0.23,rubber) end
-            component("SSD",0.62,3.84,0.91,0.84,0.58,0.86,if main then red else steel)
-            component("DriveLabel",1.055,3.84,0.91,0.025,0.26,0.59,silver)
+            component("SSD",0.62,3.84,0.91,0.84,0.58,0.86,trim)
+            local drive=component("DriveLabel",1.055,3.84,0.91,0.025,0.39,0.69,ivory)
+            printFace(drive,right,farm.specs[i].disk.."\n||| ||| | ||",rubber,270,112)
+            component("SATACable",0.97,4.287,0.91,0.09,0.31,0.119,red)
             for n=0,2 do
                 component("PowerLead",0.36,5.91,1.56+0.071*n,0.1,2.34,0.045,if main then spectrum[n+1] else graphite)
             end
@@ -571,13 +645,13 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 front("IntakeHub",2.087,0.24,0.04,silver)
                 for k=0,6 do
                     local a=k*math.pi*2/7
-                    local blade=detail("FanBlade",tower+math.sin(a)*0.314,y+math.cos(a)*0.314,z0+2.08,0.12,0.302,0.02,steel)
+                    local blade=detail("FanBlade",tower+math.sin(a)*0.314,y+math.cos(a)*0.314,z0+2.08,0.154,0.323,0.03,ivory)
                     blade.Orientation=Vector3.new(0,0,22-k*360/7)
                     blade:SetAttribute("Axis",offset+Vector3.new(tower,y,z0+2.08))
                 end
             end
             statusLight(tower+0.61,7.4,z0+2.04,0.14,0.14,0.06)
-            for n=0,1 do detail("USB",tower-0.58+n*0.43,7.4,z0+2.031,0.29,0.11,0.04,steel) end
+            for n=0,1 do detail("USB",tower-0.58+n*0.43,7.4,z0+2.031,0.29,0.11,0.04,rgb(45,111,182)) end
             if not main then
                 for n=1,11 do component("AirVent",2.257,3.81+n*0.236,-1.89,0.012,0.075,0.117,steel) end
             end
@@ -588,14 +662,16 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             return if id:sub(-1)=="2" then copper else blue
         end
         function builders.cpu(id)
-            local tint=accent(id,if main then blue else silver)
+            local tint=accent(id,if main then silver else trim)
+            component("CpuSubstrate",0.313,6,-0.13,0.069,1.089,1.089,pcb)
+            for k=0,4 do component("ThermalFin",0.462+k*0.154,6,-0.13,0.043,1.064,1.071,if k==4 then trim else silver) end
             component("CPU",0.325,6,-0.13,0.11,1,1,silver)
             component("Cooler",0.79,6,-0.13,0.8,1,1,tint).Shape=Enum.PartType.Cylinder
             component("FanShroud",1.215,6,-0.13,0.04,0.92,0.92,graphite).Shape=Enum.PartType.Cylinder
             component("Hub",1.276,6,-0.13,0.065,0.25,0.25,tint).Shape=Enum.PartType.Cylinder
             for n=0,6 do
                 local t=2*math.pi*n/7
-                local blade=component("CoolerBlade",1.266,6+0.3*math.cos(t),-0.13+0.3*math.sin(t),0.04,0.21,0.077,silver)
+                local blade=component("CoolerBlade",1.266,6+0.3*math.cos(t),-0.13+0.3*math.sin(t),0.04,0.241,0.096,ivory)
                 blade.Orientation=Vector3.new(20+n*360/7,0,0)
                 blade:SetAttribute("Axis",offset+Vector3.new(tower-1.11+1.266,6,z0-0.13))
             end
@@ -605,7 +681,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             for n=0,1 do
                 -- Межосевое расстояние 0,48 минус толщина 0,18 = 0,30 stud.
                 local z=0.67+n*0.48
-                component("RAM",0.572,6.37,z,0.6,1.47,0.18,accent(id,if main then green else steel))
+                component("RAM",0.572,6.37,z,0.6,1.47,0.18,if id then accent(id,pcb) else pcb)
+                component("DIMMContacts",0.54,6.37,z+0.096,0.032,1.255,0.018,copper)
+                component("DIMMStrip",0.852,6.37,z+0.092,0.071,1.29,0.021,if id then silver else ivory)
                 for k=1,4 do component("MemoryChip",0.89,5.675+k*0.265,z,0.032,0.17,0.14,rubber) end
                 for _,y in {5.56,7.18} do component("Latch",0.418,y,z,0.25,0.11,0.18,silver) end
             end
@@ -613,23 +691,29 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         function builders.gpu(id)
             local count=if not id then i elseif id=="gpu2" then 3 else 2
             local length=if count==1 then 1.94 else 2.77
-            component("GPU",1.06,4.93,-0.14,1.28,0.65,length,accent(id,steel))
+            component("GPU",1.06,4.93,-0.14,1.28,0.65,length,accent(id,graphite))
+            component("GPUTrim",1.731,5.23,-0.14,0.043,0.081,length-0.071,if id then silver else ivory)
+            component("GPUBoard",1.045,5.264,-0.14,1.198,0.016,length,pcb)
             component("HeatPipe",1.06,4.525,-0.14,0.46,0.08,length-0.14,copper)
-            component("GPUBackplate",1.06,5.288,-0.14,1.28,0.054,length,silver)
+            local backplate=component("GPUBackplate",1.06,5.305,-0.14,1.28,0.054,length,trim)
+            printFace(backplate,Enum.NormalId.Top,if id then farm.byId[id].name else farm.specs[i].gpu,ivory)
             for n=1,count do
                 local z=-0.14+(n-(count+1)/2)*0.82
                 component("GPU_Fan",1.732,4.93,z,0.057,0.55,0.55,rubber).Shape=Enum.PartType.Cylinder
                 component("Hub",1.79,4.93,z,0.05,0.15,0.15,silver).Shape=Enum.PartType.Cylinder
                 for k=0,5 do
                     local angle=math.pi*k/3
-                    local blade=component("GPUBlade",1.79,4.93+0.18*math.cos(angle),z+0.18*math.sin(angle),0.041,0.13,0.054,steel)
+                    local blade=component("GPUBlade",1.79,4.93+0.18*math.cos(angle),z+0.18*math.sin(angle),0.041,0.146,0.066,ivory)
                     blade.Orientation=Vector3.new(60*k+17,0,0)
                     blade:SetAttribute("Axis",offset+Vector3.new(tower-1.11+1.79,4.93,z0+z))
                 end
             end
         end
         function builders.psu(id)
-            component("PSU",0.89,3.87,-0.72,1.54,1.02,2.03,accent(id,silver))
+            component("PSU",0.89,3.87,-0.72,1.54,1.02,2.03,trim)
+            local shroud=component("PSUShroud",1.06,4.411,-0.13,1.862,0.041,3.514,graphite)
+            WorkshopTech.grid(shroud,Enum.NormalId.Top,12,22,silver)
+            component("PSUBand",1.69,3.5,-0.17,0.037,0.045,0.825,accent(id,ivory))
             for n=1,5 do component("PSU_Vent",1.682,3.48+n*0.13,-1.16,0.032,0.05,0.94,rubber) end
             local plate=component("PSUPlate",1.69,3.85,-0.17,0.032,0.45,0.82,graphite)
             local rating=sign(plate,if id then farm.byId[id].name else farm.specs[i].psu,white)
@@ -698,7 +782,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         speakerModel.Parent=model
         parent=speakerModel
         local x=-2.24
-        local box=part(x,3.96,-10.41,0.86,1.53,0.85,dark,metal)
+        local box=part(x,3.96,-10.41,0.86,1.53,0.85,rgb(88,65,48),Enum.Material.Wood)
+        local baffle=decorative(part(x,3.96,-9.969,0.803,1.479,0.035,dark,Enum.Material.Fabric))
+        baffle.Name="AcousticBaffle"
+        WorkshopTech.grid(baffle,Enum.NormalId.Back,8,14,steel)
         box.Name="Speaker"
         part(x,3.245,-10.41,0.92,0.13,0.91,steel)
         for _,y in {3.73,4.36} do
@@ -716,18 +803,18 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         parent=model
     end
     model.Parent=workspace
-    return {atTerminal=atTerminal,zone=zone,ride=ride,unseat=unseat,arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
+    return {transportStep=transportStep,swimming=swimming,rescue=rescue,atTerminal=atTerminal,zone=zone,ride=ride,unseat=unseat,arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
         speaker=function() return emitter end,update=function(data)
         apartment.update(data)
+        updateEquipment(data)
         local ru=isRussian(data)
+        District.localize(public,ru)
         local _,at,waitTime=path.tram(data.seconds)
         for i,stop in stops do
-            local period=path.dwell+path.travel
-            local remaining=math.ceil(((i-1)*period-data.seconds)%(period*#stops))
+            local remaining=path.eta(data.seconds,i)
             stop.label.Text="T1   "..path.stations[i].."   ·   "..(if at==i and waitTime>0 then
                 (if ru then "Отправление  " else "Departs  ")..math.ceil(waitTime) else
                 (if ru then "Прибытие  " else "Arrives  ")..remaining)..(if ru then " с" else " s")
-            stop.board.Enabled=at==i and path.open(data.seconds)
             stop.board.ActionText=if ru then "Сесть в трамвай" else "Board tram"
             stop.exit.ActionText=if ru then "Вернуться в гараж" else "Return to garage"
             stop.exit.ObjectText=if stop.board.Enabled then "T1  ·  "..path.stations[i] else "T1  ·  "..remaining..(if ru then " с" else " s")

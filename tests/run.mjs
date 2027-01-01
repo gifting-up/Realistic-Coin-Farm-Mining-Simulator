@@ -1,32 +1,59 @@
 import {readFileSync,readdirSync} from "node:fs";
 import {LuauState} from "luau-web";
-const state = await LuauState.createAsync();
+// Подменяются только границы Roblox и ссылки на модули. Каждый сценарий получает новый набор локальных таблиц.
+const state=await LuauState.createAsync();
 try {
   const sources={};
   for (const file of readdirSync("src").filter(x=>x.endsWith(".luau"))) {
-    sources[file]=readFileSync("src/"+file,"utf8");
-    state.loadstring(sources[file],file,true);
+    const source=readFileSync("src/"+file,"utf8");
+    state.loadstring(source,file,true);
+    sources[file.split(".")[0]]=source;
     console.log("Compiled",file);
   }
-  const tests = readFileSync("tests/business.luau", "utf8");
-  const unit=(name,file)=>"local "+name+"=(function()\n"+sources[file]+"\nend)()\n";
-  await state.loadstring(unit("R","BusinessRules.luau")+unit("Farm","Farm.luau")+tests,"business",true)();
-  const pureRoute=unit("Route","Route.luau");
-  const route=pureRoute+unit("Effects","Effects.luau")+unit("District","District.luau");
-  const server = readFileSync("tests/server.luau","utf8");
-  const scenario=server.replace("-- SERVER_SOURCE",()=>sources["Server.server.luau"]);
-  await state.loadstring(unit("Farm","Farm.luau")+pureRoute+scenario,"server simulation",true)();
-  const radio=readFileSync("tests/radio.luau","utf8");
-  await state.loadstring(radio.replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")),"radio simulation",true)();
-  const view=readFileSync("tests/view.luau","utf8");
-  const workshop=readFileSync("tests/workshop.luau","utf8");
-  const world=readFileSync("tests/world.luau","utf8");
-  const objects=view.split("-- RADIO_SOURCE")[0];
-  await state.loadstring(unit("Farm","Farm.luau")+objects+world.split("-- WORLD_SOURCE")[0]+route+unit("Home","Home.luau")+unit("Room","Room.luau")+workshop,"workshop simulation",true)();
-  const town=world.replace("-- WORLD_SOURCE",()=>route+unit("Transit","Transit.luau")+unit("World","World.luau"));
-  await state.loadstring(objects+town,"world simulation",true)();
-  const scene=view.replace("-- HOME_SOURCE",()=>unit("Home","Home.luau")+route).replace("-- SHOP_SOURCE",()=>unit("TechShop","TechShop.luau")).replace("-- RADIO_SOURCE",()=>unit("Radio","Radio.luau")).replace("-- ROOM_SOURCE",()=>unit("Room","Room.luau"))
-      .replace("-- CLIENT_SOURCE",()=>"local function bootClient()\n"+sources["FarmOS.client.luau"]+"\nend bootClient()");
-  await state.loadstring(unit("Farm","Farm.luau")+scene,"view simulation",true)();
-  console.log("OK", (tests+"\n"+server+"\n"+radio+"\n"+workshop+"\n"+world+"\n"+view).match(/^assert\(/gm).length);
-} finally { state.destroy(); }
+  const modules=(...names)=>names.map(name=>{
+    if(!sources[name]) throw Error("Missing module "+name);
+    const code=sources[name].replace(/^local (\w+)\s*=\s*require\(.*\)\s*$/gm,(line,id)=>{
+      if(id==="Catalog") return 'local Catalog=StoreCatalog\n';
+      if(id==="R") return line;
+      return 'local '+id+'='+id+'\n';
+    });
+    return "local "+name+"=(function()\n"+code+"\nend)()\n";
+  }).join("");
+  const test=name=>readFileSync("tests/"+name+".luau","utf8");
+  const inject=(s,key,code)=>s.replace("-- "+key+"_SOURCE",()=>code);
+  const base=modules("StoreCatalog","Farm","Route");
+  const objects=test("view").split("-- RADIO_SOURCE")[0];
+  const geometry=test("world").split("-- WORLD_SOURCE")[0];
+  const shared=["CityLayout","Effects","District","TransportCollision","Home","WorkshopTech","Room"];
+  const run={
+    business:()=>base+modules("BusinessRules","StoreService")+"local R=BusinessRules\n"+test("business"),
+    server:()=>base+modules("StoreService")+inject(test("server"),"SERVER",sources.Server),
+    radio:()=>inject(test("radio"),"RADIO",modules("Radio")),
+    world:()=>objects+base+inject(test("world"),"WORLD",modules("CityLayout","Effects","District","Transit","World")),
+    view:()=>{
+      let v=test("view");
+      v=inject(v,"HOME",geometry+modules("Route",...shared.slice(0,-1)));
+      v=inject(v,"ROOM",modules("Room"));
+      v=inject(v,"SHOP",modules("TechShop","Residents","CityGuide","CityUI"));
+      v=inject(v,"RADIO",modules("Radio"));
+      return modules("StoreCatalog","Farm")+inject(v,"CLIENT","local function bootClient()\n"+sources.FarmOS+"\nend bootClient()");
+    },
+  };
+  for (const name of ["workshop","transport","city","scene"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","World","Residents")+test(name);
+  run.residents=()=>objects+geometry+base+modules("CityLayout","Residents")+test("residents");
+  const names=process.argv.length>2 ? process.argv.slice(2) : Object.keys(run);
+  let count=0;
+  for (const name of names) {
+    if (!test(name).trim()) throw Error("Empty test file "+name);
+    const script=run[name]();
+    try { await state.loadstring(script,name,true)(); }
+    catch(e) {
+      const n=Number(String(e).match(/\]:(\d+):/)?.[1]);
+      if(n) console.error(script.split("\n").slice(n-3,n+2).join("\n"));
+      console.error(String(e)); process.exitCode=1; break;
+    }
+    count+=(test(name).match(/^assert\(/gm)||[]).length;
+    console.log("Passed",name);
+  }
+  if (!process.exitCode) console.log("OK",count,"top-level assertions in",names.length,"suites plus loop and nested checks");
+} finally {state.destroy();}

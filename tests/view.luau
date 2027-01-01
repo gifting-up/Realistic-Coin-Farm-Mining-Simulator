@@ -1,6 +1,8 @@
 -- Имитация объектов сцены и событий. Реальный рендер и поведение камеры проверяются в Studio.
 local function signal()
-    return {Connect=function(self,callback) self.fire=callback end}
+    local listeners={}
+    return {Connect=function(_,callback) table.insert(listeners,callback) end,
+        fire=function(...) for _,callback in listeners do callback(...) end end}
 end
 local vector={}
 local function v(x,y,z)
@@ -54,7 +56,14 @@ end
 local CFrame={lookAt=lookAt,new=function(pos,y,z)
     return setmetatable({Position=if y then v(pos,y,z) else pos},meta)
 end,Angles=function() return setmetatable({},meta) end}
-local workspace={FindFirstChild=function() return nil end,CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
+local workspace={Terrain={FillBlock=function(self,at,size,mat) self.water={at.Position,size,mat} end},FindFirstChild=function() return nil end,CurrentCamera={CameraType="Custom",CFrame="start",FieldOfView=70}}
+local Region3={new=table.pack}
+function workspace.Terrain:ReadVoxels(region,step)
+    return {{{Enum.Material.Air}}},{{{0}}}
+end
+function workspace.Terrain:WriteVoxels(region,step,mats,fill)
+    self.water={region,step,mats,fill}
+end
 local function find(key,value,clickable)
     local hits={}
     for _,obj in items do
@@ -123,7 +132,7 @@ function event:FireServer(action,index,sku)
     lastAction,lastIndex,lastSKU=action,index,sku
     if action=="ready" then self.OnClientEvent.fire(data,"saved","menu",v(0,0,3)) end
 end
-local shared={WaitForChild=function(_,key) return if key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function() return setmetatable({Position=v(8,2,-32)},meta),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
+local shared={WaitForChild=function(_,key) return if key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="CityGuide" then CityGuide elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function() return CFrame.new(8,2,-32),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
 local services={SoundService={SetListener=function(self,mode,ear) self.ear=ear end},StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
@@ -204,8 +213,8 @@ assert(workspace.CurrentCamera.CameraType=="Scriptable" and menu.Visible)
 local preview=one("Name","WorkshopPreview")
 assert(visible(preview) and preview.BackgroundTransparency==1 and preview.Size[1]<360)
 assert(visible(one("Name","PauseBackdrop")) and not visible(wallpaper))
-assert(#find("ClassName","ViewportFrame")==0)
-assert(workspace.CurrentCamera.CFrame[1].z==initial[1].z and workspace.CurrentCamera.FieldOfView>30)
+assert(not visible(one("ClassName","ViewportFrame")))
+assert(workspace.CurrentCamera.CFrame.Position.z==initial.Position.z and workspace.CurrentCamera.FieldOfView>30)
 assert(visible(one("Text","Новая игра")))
 click("Продолжить")
 assert(lastAction=="resume")
@@ -630,14 +639,14 @@ services.RunService.RenderStepped.fire(0.05)
 assert(camera.CameraType=="Scriptable" and camera.FieldOfView==74 and not prompts.Enabled)
 click("Outside")
 services.RunService.RenderStepped.fire(0.05)
-assert(camera.CFrame[1].Y==9.5*Route.scale+Route.lift and shown("Inside"))
+assert(camera.CFrame.Position.Y==9.5*Route.scale+Route.lift and shown("Inside"))
 click("Return to garage")
 assert(lastAction=="close")
 screen("walk")
 assert(camera.CameraType=="Custom" and camera.FieldOfView==70 and prompts.Enabled)
 screen("sleep")
 services.RunService.RenderStepped.fire(0.05)
-assert(camera.CameraType=="Scriptable" and camera.FieldOfView==66 and camera.CFrame[1].Z>20)
+assert(camera.CameraType=="Scriptable" and camera.FieldOfView==66 and camera.CFrame.Position.Z>20)
 click("Wake up")
 assert(lastAction=="close")
 screen("walk")
@@ -667,3 +676,91 @@ screen("civic")
 assert(shown("Overnight report"))
 click("×")
 assert(lastAction=="close")
+
+-- Телефон. У карты и кассы разные состояния. Проверяем ответ с задержкой и освобождение ввода.
+do
+    local function tap(id)
+        local b=one("Name",id)
+        assert(visible(b) and b.Interactable~=false,id)
+        b.Activated.fire()
+    end
+    local map,panel=one("Name","CityMap"),one("Name","CityPanel")
+    local function snapshot(mode,receipt,wet)
+        event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,nil,receipt,wet)
+    end
+    data.lang="ru"
+    root.Position=v(20,3.8,4)
+    snapshot("walk")
+    click("Карта")
+    assert(visible(map) and not visible(panel) and not visible(hud) and not prompts.Enabled and not services.GuiService.TouchControlsEnabled)
+    assert(one("Name","Map_grocery").Text:find("Яблоко 1"))
+    tap("Evening")
+    assert(lastAction=="city" and lastIndex.action=="quest" and lastIndex.storeId=="walk")
+    data.city.quest="visit"
+    data.city.sequence=1
+    snapshot("walk",{id=1,code="ok"})
+    tap("Map_grocery")
+    local nav=one("Name","NextTurn")
+    assert(not visible(map) and visible(nav) and nav.Text:find("Продукты") and nav.Text:find("T1") and prompts.Enabled)
+    root.Position=v(-5,3,-161)
+    services.RunService.RenderStepped.fire(0.16)
+    assert(not visible(nav))
+    snapshot("grocery")
+    assert(visible(panel) and not visible(map) and not prompts.Enabled and not visible(one("Name","OpenMap")))
+    assert(one("Name","CityQuote").Text:find("1.00") and one("Name","CityQuote").Text:find("Холодильник"))
+    tap("CityConfirm")
+    local first=lastIndex
+    assert(lastAction=="city" and first.itemId=="apple" and first.requestId==2 and not first.price and first.count==1)
+    local confirm=one("Name","CityConfirm")
+    confirm.Activated.fire()
+    assert(lastIndex==first and not confirm.Interactable)
+    services.RunService.RenderStepped.fire(4.1)
+    assert(confirm.Interactable and confirm.Text=="Повторить запрос")
+    tap("CityConfirm")
+    assert(first==lastIndex)
+    snapshot("grocery",{id=2,code="funds"})
+    assert(shown("Недостаточно средств"))
+    tap("CityOption")
+    assert(lastIndex.action=="trial")
+    data.city.inventory.apple=1
+    data.city.food.apple="bag"
+    data.city.trialUsed=true
+    data.city.sequence=2
+    snapshot("grocery",{id=2,code="ok"})
+    assert(not confirm.Interactable and not visible(one("Name","CityOption")))
+    tap("LeaveCityPanel")
+    assert(lastAction=="close")
+    snapshot("walk",nil,true)
+    assert(not visible(panel) and prompts.Enabled)
+    click("На берег")
+    assert(lastAction=="shore")
+    snapshot("walk",nil,false)
+    assert(not visible(one("Name","Shore")))
+    data.lang="en"
+    snapshot("clothes")
+    click("Try on")
+    assert(visible(one("ClassName","ViewportFrame")))
+    click("Cancel preview")
+    assert(not visible(one("ClassName","ViewportFrame")) and data.city.outfit=="default")
+    click("Try on")
+    snapshot("pause")
+    assert(not visible(panel) and not visible(one("ClassName","ViewportFrame")))
+    snapshot("hardware")
+    click("Preview at home")
+    assert(visible(one("ClassName","ViewportFrame")))
+    snapshot("walk")
+    assert(not visible(one("ClassName","ViewportFrame")) and data.city.finish=="default" and prompts.Enabled)
+    snapshot("civic")
+    tap("CivicMap")
+    assert(visible(map) and not shown("Overnight report"))
+    tap("Map_market")
+    assert(not visible(map) and shown("Overnight report"))
+    snapshot("walk")
+    assert(nav.Text:find("TechShop"))
+    for zone,action in {lighting="light",wardrobe="apply",finishes="apply",fridgeStore="store",toys="buy"} do
+        snapshot(zone)
+        tap("CityConfirm")
+        assert(lastIndex.storeId==zone and lastIndex.action==action)
+        snapshot("walk")
+    end
+end

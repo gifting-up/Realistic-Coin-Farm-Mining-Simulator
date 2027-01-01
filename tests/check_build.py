@@ -1,32 +1,49 @@
+"""Проверка точного дерева Place и совпадения всех исходников после сборки Rojo."""
+import json
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
-root = ET.parse("CoinFarm.rbxlx")
+manifest = json.loads(Path("default.project.json").read_text())["tree"]
+xml = ET.parse("CoinFarm.rbxlx")
 expected = {
-    ("ModuleScript","District"): "District.luau",
-    ("ModuleScript","Effects"): "Effects.luau",
-    ("ModuleScript","World"): "World.luau",
-    ("ModuleScript","Transit"): "Transit.luau",
-    ("ModuleScript","Route"): "Route.luau",
-    ("ModuleScript","Home"): "Home.luau",
-
-    ("ModuleScript","BusinessRules"): "BusinessRules.luau",
-    ("ModuleScript","Farm"): "Farm.luau",
-    ("ModuleScript","Radio"): "Radio.luau",
-    ("ModuleScript","TechShop"): "TechShop.luau",
-    ("ModuleScript","Room"): "Room.luau",
-    ("Script","Server"): "Server.server.luau",
-    ("LocalScript","FarmOS"): "FarmOS.client.luau",
+    "ReplicatedStorage": set("CityGuide CityLayout CityUI Effects Farm Radio Residents Route StoreCatalog TechShop Transit World".split()),
+    "ServerScriptService": set("BusinessRules District Home Room Server StoreService TransportCollision WorkshopTech".split()),
+    "StarterPlayer/StarterPlayerScripts": {"FarmOS"},
 }
-for item in root.iter("Item"):
-    props = item.find("Properties")
-    source = props.find('*[@name="Source"]')
-    if source is None:
-        continue
-    name = props.find('*[@name="Name"]').text
-    path = expected.pop((item.get("class"), name))
-    assert source.text.strip() == (Path("src") / path).read_text().strip(), path
-assert not expected
-assert root.find('.//Item[@class="StarterPlayerScripts"]/Item[@class="LocalScript"]') is not None
-assert root.find('.//Item[@class="ReplicatedStorage"]/Item[@class="RemoteEvent"]') is not None
-print("Rojo XML matches 13 source files, FarmEvent and client location verified")
+files = set()
+items = {}
+
+def visit(element, scope=""):
+    for item in element.findall("Item"):
+        props = item.find("Properties")
+        name = props.find('*[@name="Name"]').text
+        path = (scope + "/" if scope else "") + name
+        assert path not in items, path
+        items[path] = item.get("class")
+        source = props.find('*[@name="Source"]')
+        if source is not None:
+            assert name in expected[scope], path
+            expected[scope].remove(name)
+            node = manifest
+            for key in path.split("/"):
+                node = node[key]
+            file = Path(node["$path"])
+            kind, suffix = {"Server": ("Script", ".server.luau"),
+                            "FarmOS": ("LocalScript", ".client.luau")}.get(name, ("ModuleScript", ".luau"))
+            assert items[path] == kind and file == Path("src", name + suffix), path
+            assert file not in files and source.text == file.read_text(), path
+            assert not re.search(r"ROBLOX_API_KEY|\.ROBLOSECURITY|-----BEGIN [^\n]*PRIVATE KEY|github_pat_|ghp_[A-Za-z0-9]{25}|require\(\s*\d", source.text), path
+            files.add(file)
+        else:
+            assert path in {"Lighting", "ReplicatedStorage", "ServerScriptService", "StarterPlayer",
+                            "StarterPlayer/StarterPlayerScripts", "Workspace", "ReplicatedStorage/FarmEvent"}, path
+            assert items[path] == ("RemoteEvent" if name == "FarmEvent" else name), path
+        visit(item, path)
+
+visit(xml.getroot())
+assert not any(expected.values()), expected
+assert files == set(Path("src").glob("*.luau"))
+assert len(items) == len(files) + 7 and "ReplicatedStorage/FarmEvent" in items
+assert "CityLayout={debug=false}" in Path("src/CityLayout.luau").read_text()
+print(f"Rojo XML matches {len(files)} source files exactly. Verified locations, classes, FarmEvent and release-only tree.")

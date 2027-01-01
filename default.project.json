@@ -44,11 +44,29 @@
       },
       "Effects": {
         "$path": "src/Effects.luau"
+      },
+      "StoreCatalog": {
+        "$path": "src/StoreCatalog.luau"
+      },
+      "CityLayout": {
+        "$path": "src/CityLayout.luau"
+      },
+      "Residents": {
+        "$path": "src/Residents.luau"
+      },
+      "CityGuide": {
+        "$path": "src/CityGuide.luau"
+      },
+      "CityUI": {
+        "$path": "src/CityUI.luau"
       }
     },
     "ServerScriptService": {
       "BusinessRules": {
         "$path": "src/BusinessRules.luau"
+      },
+      "WorkshopTech": {
+        "$path": "src/WorkshopTech.luau"
       },
       "Room": {
         "$path": "src/Room.luau"
@@ -61,6 +79,12 @@
       },
       "District": {
         "$path": "src/District.luau"
+      },
+      "StoreService": {
+        "$path": "src/StoreService.luau"
+      },
+      "TransportCollision": {
+        "$path": "src/TransportCollision.luau"
       }
     },
     "StarterPlayer": {
