@@ -227,6 +227,7 @@ function World.new(spawn,path,transit,lighting,terrain,initialTime,initialShift)
         table.insert(details,{smoke=smoke,x=x,z=z})
     end
     for j,site in CityLayout.houses do house(site,j) end
+    architecture.furniture(CityLayout,path)
     for _,t in CityLayout.trees do architecture.tree(t) end
     k=path.townScale
     shift=v(-17.2,-0.56*k,-15.6)

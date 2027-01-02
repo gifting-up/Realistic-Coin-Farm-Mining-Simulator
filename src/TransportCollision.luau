@@ -63,7 +63,7 @@ function TransportCollision.new(parent,path,offset)
         local add=vehicle(i,sw,draft*2,sd)
         add("BoatDeck",sw,0.2,sd,cf(0,draft+0.1,0))
         for _,k in {-1,1} do
-            add("Gunwale",0.2,0.8,sd,cf(k*(sw/2-0.1),draft+0.6,0))
+            add("Gunwale",0.2,0.8,sd-0.2,cf(k*(sw/2-0.1),draft+0.6,-0.1))
             local wedge,rim,edge=path.prow(i,k)
             add("BowHull",2*draft,sw/2,boat.bow,wedge,"WedgePart")
             add("BowDeck",0.2,sw/2,boat.bow,wedge+v(0,draft+0.1,0),"WedgePart")

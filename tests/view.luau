@@ -145,7 +145,7 @@ function event:FireServer(action,index,sku)
 end
 local visualTime,serverNow,demo
 workspace.GetServerTimeNow=function() return serverNow end
-local shared={WaitForChild=function(_,key) return if key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="MenuTour" then MenuTour elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function(t,_,demoTime) visualTime,demo=t,demoTime; return Route.poseAt(demo or t,"T1"),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
+local shared={WaitForChild=function(_,key) return if key=="TouchTarget" then TouchTarget elseif key=="Cables" then Cables elseif key=="StoreCatalog" then StoreCatalog elseif key=="Residents" then Residents elseif key=="CityLayout" then CityLayout elseif key=="MenuTour" then MenuTour elseif key=="CityUI" then CityUI elseif key=="Effects" then Effects elseif key=="Farm" then Farm elseif key=="World" then {new=function() return function(t,_,demoTime) visualTime,demo=t,demoTime; return Route.poseAt(demo or t,"T1"),1,25 end end} elseif key=="Route" then Route elseif key=="Radio" then Radio elseif key=="TechShop" then TechShop else event end}
 local services={SoundService={SetListener=function(self,mode,ear) self.ear=ear end},StarterGui={SetCoreGuiEnabled=function(self,k,v) self[k]=v end},GuiService={MenuOpened=signal()},RunService={RenderStepped=signal(),Heartbeat=signal(),BindToRenderStep=function(self,_,order,fn) self.render=fn; self.order=order end},Players={LocalPlayer=player},ReplicatedStorage=shared,UserInputService=input,ProximityPromptService=prompts}
 local game={GetService=function(_,key) return services[key] end}
 local require=function(obj) return obj end
@@ -225,6 +225,18 @@ assert(lastAction=="newGame" and lastIndex=="two" and not visible(one("Name","Co
 screen("menu")
 click("Продолжить")
 assert(lastAction=="begin")
+screen("walk")
+assert(not visible(one("Name","HardwareFault")))
+data.pcs[1].dirty=true
+screen("walk")
+assert(visible(one("Name","HardwareFault")))
+for _,obj in items do
+    if obj.Text and visible(obj) then
+        assert(not obj.Text:find("Проверь охлаждение") and not obj.Text:find("Посадка у табло")
+            and not obj.Text:find("Check cooling") and not obj.Text:find("Return at the bench"))
+    end
+end
+data.pcs[1].dirty=false
 screen("walk")
 assert(workspace.CurrentCamera.CFrame=="start")
 assert(prompts.Enabled and services.GuiService.TouchControlsEnabled)
@@ -670,14 +682,14 @@ screen(1)
 assert(shown("Box ×2") and shown("Box ×1"))
 screen("walk")
 screen("ride")
-assert(visible(one("Name","ReturnFromTrip")))
+assert(#find("Name","ReturnFromTrip")==0 and not visible(one("Name","WakeFromSleep")))
 local camera=workspace.CurrentCamera
 services.RunService.RenderStepped.fire(0.05)
 assert(camera.CameraType=="Scriptable" and camera.FieldOfView==74 and not prompts.Enabled)
 assert(math.abs(camera.CFrame.Position.Y-Route.car.base-Route.camera.inside)<0.001)
 do
     local function transitSnapshot(mode,t,sent)
-        event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,nil,nil,false,t,sent)
+        event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,nil,false,t,sent)
     end
     serverNow=955.16
     transitSnapshot("ride",35.73,955)
@@ -696,8 +708,12 @@ end
 click("Outside")
 services.RunService.RenderStepped.fire(0.05)
 assert(math.abs(camera.CFrame.Position.Y+0.05-Route.camera.height)<0.001 and shown("Inside"))
-click("Return to garage")
-assert(lastAction=="close")
+assert(not shown("Return to garage"))
+data.seconds=2
+screen("ride")
+services.RunService.RenderStepped.fire(0.05)
+click("Get off")
+assert(lastAction=="exit")
 screen("walk")
 assert(camera.CameraType=="Custom" and camera.FieldOfView==70 and prompts.Enabled)
 screen("sleep")
@@ -706,7 +722,7 @@ assert(camera.CameraType=="Scriptable" and camera.FieldOfView==66 and camera.CFr
 click("Wake up")
 assert(lastAction=="close")
 screen("walk")
-assert(not visible(one("Name","ReturnFromTrip")))
+assert(not visible(one("Name","WakeFromSleep")))
 assert(camera.CameraType=="Custom" and camera.FieldOfView==70 and prompts.Enabled)
 assert(not visible(one("Name","LocalTime")))
 screen(1)
@@ -743,7 +759,7 @@ do
     local panel=one("Name","CityPanel")
     for _,id in {"CityMap","OpenMap","CivicMap","NextTurn","Map_grocery"} do assert(#find("Name",id)==0,id) end
     local function snapshot(mode,receipt,wet)
-        event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,nil,receipt,wet)
+        event.OnClientEvent.fire(data,"saved",mode,v(0,0.05,3),nil,nil,nil,receipt,wet)
     end
     data.lang="ru"
     root.Position=v(20,3.8,4)

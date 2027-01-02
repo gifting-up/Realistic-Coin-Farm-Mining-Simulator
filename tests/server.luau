@@ -4,7 +4,7 @@ local function signal()
 end
 local Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function() return {} end}
 local heartbeat=signal()
-local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter,left,visit,receipt,wet,gameTime,sent)
+local event={OnServerEvent=signal(),FireClient=function(_,p,data,status,screen,spawn,token,emitter,left,receipt,wet,gameTime,sent)
     assert(type(sent)=="number" and gameTime>=data.seconds and gameTime<data.seconds+1)
     p.updates=(p.updates or 0)+1
     p.receipt=receipt
@@ -44,7 +44,7 @@ local room={new=function(slot,interact,unpackItem,farm)
     stations[slot]=interact
     shelves[slot]=unpackItem
     return {transportStep=function(p,t) p.transit=t end, swimming=function(p) return p.wet==true end,
-        rescue=function(p) p.rescued=true; p.wet=false; return true end,zone=function(p) return p.station end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
+        rescue=function(p) p.rescued=true; p.wet=false; return true end,atTerminal=function(p,id) return not p.far and p.kiosk==id end,apartment={
         near=function(p,id) return not p.far and (id=="door" or id=="alarm" or id=="sleep" or p.zone==id) end,
         step=function() end,audible=function() end,
         toggle=function(p,id)
@@ -398,6 +398,9 @@ stations[3](owner,"quay")
 stations[3](owner,"ride")
 assert(owner.screen=="walk" and not owner.station)
 owner.station=1
+owner.recovered=false
+stations[3](owner,"return")
+assert(not owner.recovered and owner.screen=="walk")
 stations[3](owner,"board")
 assert(owner.screen=="ride" and owner.root.Anchored)
 heartbeat.fire(2)
@@ -413,6 +416,8 @@ cmd(owner,"pause")
 cmd(owner,"resume")
 assert(owner.screen=="ride")
 cmd(owner,"close")
+assert(owner.screen=="ride" and not owner.recovered)
+cmd(owner,"exit")
 assert(owner.screen=="walk" and not owner.root.Anchored)
 cmd(owner,"order",{ram1=2})
 assert(not owner.data.boxes.ram1)
@@ -438,7 +443,7 @@ assert(idle.stock==owner.data.stock and idle.due==owner.data.due and idle.rent==
 owner.station,owner.data.seconds=1,1
 stations[3](owner,"board")
 assert(owner.screen=="ride" and owner.root.Anchored)
-cmd(owner,"close")
+cmd(owner,"exit")
 clock+=2
 owner.data.cash=60000
 owner.kiosk="market"

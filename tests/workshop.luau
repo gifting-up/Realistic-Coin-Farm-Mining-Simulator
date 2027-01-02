@@ -134,9 +134,9 @@ assert(#find("Name","BuildingCore")==#CityLayout.houses and #find("Name","CityTe
 for i=1,6 do
     local x,z,side=Route.landing(i)
     root.Position=v(x,4.7,z+1)
-    assert(room.within(player,i,"board") and room.zone(player)==i and not room.outside(player))
+    assert(room.within(player,i,"board") and not room.outside(player))
     root.Position=v(x+side*35,6.6,z)
-    assert(not room.outside(player) and not room.zone(player))
+    assert(not room.outside(player) and not room.within(player,i,"board"))
 end
 local off=one("Name","kitchenPrompt")
 room.apartment.toggle(player,"kitchen")

@@ -81,20 +81,19 @@ local function run(slot)
             end
         end
     end
-    assert(#boards==6 and #exits==6)
+    assert(#boards==6 and #exits==0)
     local initial=#items
     for i,station in Route.stations do
         local t=(i-1)*(Route.travel+Route.dwell)
         root.Position=boards[i].at
-        assert(room.within(player,i,"board") and room.zone(player)==i)
+        assert(room.within(player,i,"board"))
         assert(not room.within(player,i%6+1,"board"))
         root.Anchored=true
         assert(not room.within(player,i,"board"))
         root.Anchored=false
         root.Position=boards[i].at+v(Route.spacing,0,0)
         assert(not room.within(player,i,"board"))
-        root.Position=exits[i].at
-        assert(room.within(player,i,"exit"))
+        assert(not room.within(player,i,"exit"))
         for _,dt in {0,0.325,0.65,7,29.3,29.65,30,39,47,51} do
             local time=t+dt
             root.Position=offset+v(0,3,0)
@@ -103,7 +102,6 @@ local function run(slot)
             assertPose(floor.CFrame,target)
             for k,board in boards do
                 assert(board.prompt.Enabled==(i==k and Route.open(time)),station)
-                assert(exits[k].prompt.Enabled)
             end
             for k,hull in hulls do assertPose(hull.CFrame,Route.poseAt(time,k)+offset) end
             for _,leaf in doors do
@@ -132,7 +130,7 @@ local function run(slot)
     local frozen=floor.CFrame
     room.transportStep(player,6,"pause",false)
     assertPose(frozen,floor.CFrame)
-    for i,button in boards do assert(not button.prompt.Enabled and not exits[i].prompt.Enabled) end
+    for i,button in boards do assert(not button.prompt.Enabled) end
     room.transportStep(player,6,"ride",false)
     assertPose(root.CFrame,frozen*CFrame.new(Route.passenger()))
     room.unseat(player)

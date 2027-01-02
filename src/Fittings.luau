@@ -77,6 +77,10 @@ function Fittings.bath(add)
     add("Pedal",9.78,0.25,33.54,0.63,0.1,0.54,steel,metal,v(8,0,0))
     add("VanityDoor",13.975,1.682,26,0.09,2.52,3.7,oak,wood)
     add("VanityBar",13.917,2.55,26,0.026,0.135,1.52,iron,metal)
+    for _,k in {-1,1} do
+        add("LedgeGusset",15.28,3.806,26+1.6*k,0.526,0.082,0.116,steel,metal,v(0,0,-44))
+        add("VanityHinge",13.956,1.682+0.88*k,27.707,0.241,0.102,0.102,steel,metal,up,cyl)
+    end
     add("MirrorLedge",15.11,4.066,26,0.78,0.148,4.18,iron,metal)
 end
 
@@ -85,6 +89,9 @@ function Fittings.bedroom(add)
     add("ClosetCap",-14.38,8.955,23.425,2.24,0.15,6.4,oak,wood)
     for _,k in {-1,1} do
         add("ClosetSide",-14.49,4.651,23.425+3.137*k,2.02,8.458,0.126,oak,wood)
+        for _,h in {3.224,5.176} do
+            add("ClosetSocket",-13.307,h,23.425+0.26*k,0.062,0.193,0.193,brass,metal,nil,cyl)
+        end
         add("BedRail",-12.2+k*3.21,1.115,31.9,0.18,1.07,8.8,oak,wood)
         add("DuvetDrop",-12.2+k*3.283,2.335,30.77,0.046,0.79,6.318,teal,cloth)
         add("PillowSeam",-12.2+k*1.58,2.87,34.21,2.86,0.043,0.055,cream,cloth)
@@ -106,10 +113,30 @@ function Fittings.bedroom(add)
     for i=1,2 do
         local y=0.398+(i-0.5)*1.193
         add("NightDrawer",-7.55,y,34.4,2.58,1.151,0.2,oak,wood)
+        for _,k in {-1,1} do
+            add("DrawerStud",-7.55+k*0.435,y+0.152,34.298,0.086,0.122,0.122,iron,metal,v(0,90,0),cyl)
+        end
         add("DrawerGrip",-7.55,y+0.152,34.257,1.02,0.123,0.086,brass,metal)
     end
 end
 function Fittings.workshop(add)
+    -- Клеёная столешница. Торцевые планки стягивают пять отдельных досок.
+    for j=0,4 do
+        local z=10.25+j*0.5
+        add("BeechPlank",-8.7,3.14,z,7.58,0.32,0.488,rgb(173+j%3*9,108+j%2*13,62+j%4*4),Enum.Material.Wood)
+        if j>0 then add("BenchJoint",-8.7,3.131,z-0.25,7.58,0.302,0.012,iron,metal) end
+    end
+    for _,k in {-1,1} do
+        local x=-8.7+k*3.87
+        add("EndCleat",x,3.14,11.25,0.16,0.32,2.5,oak,Enum.Material.Wood)
+        add("BenchAngle",x-k*0.025,2.899,11.25,0.15,0.162,2.3,iron,metal)
+        for _,z in {10.22,12.28} do
+            add("BenchFerrule",x-0.204*k,3.293,z,0.023,0.167,0.167,iron,metal,up,cyl)
+            add("BenchScrew",x-0.204*k,3.302,z,0.014,0.108,0.108,steel,metal,up,cyl)
+            add("BenchSlot",x-0.204*k,3.309,z,0.072,0.005,0.016,black,metal,v(0,29*k,0))
+        end
+    end
+    add("BarChannel",-8.7,4.782,12.315,7.29,0.184,0.37,iron,metal)
     -- Сварная рама верстака и две тумбы с выдвижными секциями.
     for _,z in {10.305,12.182} do add("BenchStringer",-8.7,2.833,z,3.41,0.294,0.17,iron,metal) end
     add("BenchBrace",-8.7,0.549,12.192,3.41,0.244,0.19,iron,metal)
@@ -127,10 +154,23 @@ function Fittings.workshop(add)
     add("ViseSwivel",-10.965,3.569,10.815,0.182,1.315,1.315,steel,metal,up,cyl)
     add("ViseSlide",-10.965,3.875,10.492,0.825,0.43,1.817,teal,metal)
     for _,k in {-1,1} do
+        for _,side in {-1,1} do
+            add("BaseNut",-10.965+0.822*side,3.537,10.815+k*0.574,0.118,0.187,0.187,steel,metal,up,cyl)
+        end
+        local a=math.rad(64)
+        add("SpindleStop",-10.965+0.731*k*math.cos(a),3.862+0.731*k*math.sin(a),9.205,
+            0.116,0.19,0.19,steel,metal,v(0,0,64),cyl)
+        for j=-4,4 do
+            add("JawKnurl",-10.965+j*0.136,4.449,10.4+k*0.155,0.024,0.241,0.012,iron,metal,v(0,0,21*k))
+        end
         add("ViseJaw",-10.965,4.173,10.4+k*0.419,1.257,0.728,0.333,teal,metal)
         add("JawInsert",-10.965,4.449,10.4+k*0.204,1.34,0.263,0.097,steel,metal)
     end
     add("ViseSpindle",-10.965,3.883,9.356,0.52,0.262,0.262,steel,metal,v(0,90,0),cyl)
+    for j=1,5 do
+        add("LeadThread",-10.965,3.883,9.338+0.042*j,0.022,0.289,0.289,iron,metal,v(0,86,0),cyl)
+    end
+    add("SpindleCollar",-10.965,3.883,9.604,0.091,0.395,0.395,brass,metal,v(0,90,0),cyl)
     add("TommyBar",-10.965,3.862,9.205,1.47,0.105,0.105,iron,metal,v(0,0,64),cyl)
 end
 

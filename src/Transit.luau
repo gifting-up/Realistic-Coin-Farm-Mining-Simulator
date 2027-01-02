@@ -57,9 +57,10 @@ function Transit.new(parent,origin,path,make,sign)
         -- Опоры под водой общие с физической моделью District. На берегу
         -- башмак стоит на земле, над рекой — на боковой консоли настила.
         if math.abs(p.Position.Z-path.crossZ)>3.3 then
-            local z=p.Position.Z*scale+path.originZ
+            local foot=(p*cf(3.58,0,0)).Position*scale+offset
+            local z=foot.Z
             local wet=z>CityLayout.river.back and z<CityLayout.river.front
-            local ground=((if wet then 0.48 else -0.02)-path.lift)/scale
+            local ground=((if wet then 0.48 else CityLayout.surface(foot.X,z).top)-path.lift)/scale
             part("MastFoot",p*cf(3.58,ground+0.14,0),0.94,0.28,0.86,rail,Enum.Material.Concrete)
             local bottom,top=ground+0.28,contact+0.43
             part("CatenaryMast",p*cf(3.58,(top+bottom)/2,0),0.17,top-bottom,0.17,dark,metal)
@@ -90,8 +91,19 @@ function Transit.new(parent,origin,path,make,sign)
         local panel=stopPart("StationName",0,9.3,cfg.length/2-0.32,cfg.width-0.04,1.52,0.15,dark)
         sign(panel,"T1   "..name:upper(),pale,Enum.NormalId.Front)
         sign(panel,"T1   "..name:upper(),pale)
-        stopPart("Bench",2.41,1.56,0,1.96,0.32,8,wood,timber)
-        stopPart("BenchBack",3.28,2.52,0,0.22,1.9,8,wood,timber)
+        for j=-1,1 do
+            stopPart("Bench",2.41+j*0.65,1.56,0,0.616,0.32,8,wood,Enum.Material.Wood)
+            stopPart("BenchBack",3.28,2.55+j*0.61,0,0.22,0.57,8,wood,Enum.Material.Wood)
+        end
+        for _,k in {-1,1} do
+            stopPart("BenchBracket",3.416,2.41,k*3.2,0.116,2.12,0.22,rail,metal)
+            stopPart("FootRail",2.93,1.35,k*3.2,1.14,0.1,0.24,rail,metal)
+            stopPart("ColumnBase",2.94,0.23,k*9.72,0.63,0.44,0.67,rail,metal)
+            stopPart("CanopyFrame",k*(cfg.width/2-0.09),10.202,0,0.18,0.236,cfg.length,dark,metal)
+            for j=-1,1 do
+                stopPart("BenchBolt",2.41+j*0.65,1.722,k*3.2,0.122,0.024,0.122,rail,metal)
+            end
+        end
     end
     local gates={}
     local elevated=origin+offset
@@ -252,7 +264,8 @@ function Transit.new(parent,origin,path,make,sign)
             for _,side in {-1,1} do
                 local x=side*halfGauge
                 add("Wheel",cf(x,wheelY,z),0.68,rim,rim,dark,metal).Shape=Enum.PartType.Cylinder
-                add("AxleCap",cf(x+side*0.38,wheelY,z),0.09,0.7,0.7,rail,metal).Shape=Enum.PartType.Cylinder
+                add("AxleCap",cf(x+side*0.38,wheelY,z),0.09,0.82,0.82,rail,metal).Shape=Enum.PartType.Cylinder
+                add("AxleCap",cf(x+side*0.46,wheelY,z),0.07,0.42,0.42,ink,metal).Shape=Enum.PartType.Cylinder
             end
         end
         -- Торцы, световой маршрутный указатель и низкая окантовка кузова.
@@ -302,12 +315,15 @@ function Transit.new(parent,origin,path,make,sign)
         for _,edge in {-1,1} do
             add("DoorFrame",panel*cf(0,1.18,edge*(door/4-0.055)),0.16,doorHeight-2.64,0.11,teal,metal,true)
         end
+        add("DoorSeal",panel*cf(0,0,-k*(door/4-0.024)),0.172,doorHeight-0.04,0.047,ink,metal,true)
+        add("DoorGasket",panel*cf(0,-doorHeight/2+2.525,0),0.159,0.054,door/2-0.22,ink,metal,true)
         add("DoorButton",panel*cf(-0.1,-0.9,-k*0.97),0.09,0.36,0.33,amber,neon,true)
         for _,z in car.seatRows do
             local cushion,back=path.chair(k,z)
             add("PassengerSeat",cushion,car.seatWidth,0.36,car.seatDepth,teal,fabric)
             add("SeatBack",back,car.seatWidth,car.backHeight,0.2,blue,fabric)
             add("SeatFrame",cushion*cf(0,-0.3,0),car.seatWidth-0.21,0.24,car.seatDepth-0.15,rail,metal)
+            add("SeatJoint",back*cf(0,-car.backHeight/2,0),car.seatWidth-0.17,0.16,0.25,ink,metal)
             add("SeatPedestal",cf(k*car.seatX,(car.seatTop-0.6+car.deck)/2,z),0.34,car.seatTop-0.6-car.deck,0.68,dark,metal)
             add("SeatHandle",back*cf(0,car.backHeight/2,0),1.45,0.13,0.27,amber,metal)
         end
@@ -367,9 +383,12 @@ function Transit.new(parent,origin,path,make,sign)
             put("BowDeck",wedge+v(0,depth+0.1,0),0.2,bw/2,boat.bow,wood,timber,false,"WedgePart")
             put("BowRail",rim,0.15,0.8,edge,paint,metal)
             put("BowTrim",rim+v(0,0.42,0),0.16,0.07,edge,pale,metal)
-            put("Gunwale",cf(k*(bw/2-0.1),deck+0.4,0),0.2,0.8,bd,paint,metal)
+            put("Gunwale",cf(k*(bw/2-0.1),deck+0.4,-0.1),0.2,0.8,bd-0.2,paint,metal)
+            put("RubRail",cf(k*(bw/2-0.1),deck+0.835,0),0.216,0.07,bd,pale,metal)
+            put("SternChockBase",cf(k*(bw/2-0.46),deck+0.078,bd/2-0.61),0.31,0.156,0.35,rail,metal)
+            put("SternChock",cf(k*(bw/2-0.46),deck+0.222,bd/2-0.61),0.16,0.132,0.73,dark,metal)
             put("Waterline",cf(k*bw/2,0.13,0),0.045,0.17,bd-0.04,if i==1 then blue else pale)
-            put("RunningLight",cf(k*(bw/2-0.14),deck+0.87,-bd/2+0.89),0.21,0.14,0.35,
+            put("RunningLight",cf(k*(bw/2-0.14),deck+0.94,-bd/2+0.89),0.21,0.14,0.35,
                 if k<0 then red else rgb(80,255,140),neon)
         end
         local cabin=path.cabins[i]

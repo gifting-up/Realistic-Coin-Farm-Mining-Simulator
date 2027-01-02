@@ -204,7 +204,7 @@ for i=1,6 do
     stand(x,z)
     check("T1",function() return r.within(player,i,"board") end)
     stand(x,z-5.7)
-    check("exit",function() return r.within(player,i,"exit") end)
+    assert(not r.within(player,i,"exit"))
 end
 profile.cash=10000*600
 for _,prod in Farm.catalog do assert(Farm.purchase(profile,prod.id)) end

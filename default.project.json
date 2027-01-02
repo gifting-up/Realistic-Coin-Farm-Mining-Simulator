@@ -21,6 +21,12 @@
       }
     },
     "ReplicatedStorage": {
+      "TouchTarget": {
+        "$path": "src/TouchTarget.luau"
+      },
+      "Cables": {
+        "$path": "src/Cables.luau"
+      },
       "Farm": {
         "$path": "src/Farm.luau"
       },

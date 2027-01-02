@@ -222,9 +222,13 @@ for _,label in {cash,stock} do
     outline(label)
 end
 local pause=text(gui,8,6,88,42,14,white,ink)
-local hint=text(gui,105,6,0,42,13,white)
-hint.Size=UDim2.new(1,-115,0,42)
-outline(hint)
+local faultDot=solid(pause,76,5,8,8,coral)
+faultDot.Name="HardwareFault"
+faultDot.Visible=false
+Instance.new("UICorner",faultDot).CornerRadius=UDim.new(1,0)
+if input.TouchEnabled then
+    require(shared:WaitForChild("TouchTarget")).mount(overlay,prompts,input,game:GetService("RunService"),text,solid,ink,white,mint)
+end
 
 -- Фон и безопасные края нужны только окнам FarmOS.
 local matte=solid(backdrop,0,0,0,0,ink)
@@ -484,7 +488,7 @@ for i=1,4 do
     papers[i]=b
 end
 local performance=text(panes[5][2],10,168,384,28,14,sky)
-local visit,kiosk=nil,nil
+local kiosk
 
 local minimized=0
 local startOpen=false
@@ -1146,7 +1150,6 @@ update=function()
         backdrop.Enabled=not walking
         desktop.Visible=onPC
         pause.Visible=walking
-        hint.Visible=walking
         menu.Visible=atMenu
         lastScreen=screen
         resize()
@@ -1177,19 +1180,7 @@ update=function()
     for i,pc in data.pcs do
         if pc.dirty or pc.trip or pc.fault~="" then alert=i; break end
     end
-    hint.TextColor3=if alert or status=="warning" then coral else white
-    hint.Text=if status=="warning" then save.Text
-        elseif visit then
-            (if data.hints then tr("Посадка у табло. К гаражу от скамьи.","Board at the display. Return at the bench.") else "")
-        elseif alert then tr("Проверь охлаждение ПК 0","Check cooling on PC 0")..alert
-        elseif not data.hints then ""
-        elseif next(data.boxes) then
-            (if not data.gear.desk and not data.boxes.desk and (data.boxes.pc or data.boxes.keyboard or data.boxes.mouse or data.boxes.monitor)
-            then tr("Для коробок ПК 02 нужен стол из TechShop","Order the PC 02 desk in TechShop")
-            else tr("Стеллаж слева  ·  Удерживай «Распаковать»","Shelf on the left  ·  Hold Unpack"))
-        elseif data.reserve then tr("ПК 01 → TechShop → Установить","PC 01 → TechShop → Install")
-        elseif not data.sold and not data.pcs[1].on then tr("Подойди к монитору","Go to the monitor")
-        else ""
+    faultDot.Visible=alert~=nil or status=="warning"
     if not onPC then return end
     local main=screen==1
     local pc=data.pcs[selected]
@@ -1376,12 +1367,13 @@ local function createPanorama()
     local route=require(shared:WaitForChild("Route"))
     local transit=require(shared:WaitForChild("Transit"))
     local world=require(shared:WaitForChild("World"))
+    local harness=require(shared:WaitForChild("Cables")).new()
     local timeLabel=centered(text(desktop,0,0,88,31,16,white))
     timeLabel.Name="LocalTime"
     timeLabel.Position=UDim2.new(1,-93,1,-72)
     outline(timeLabel)
     local leave=text(gui,0,0,146,42,14,white,ink)
-    leave.Name="ReturnFromTrip"
+    leave.Name="WakeFromSleep"
     leave.Position=UDim2.new(1,-152,1,-50)
     local view=text(gui,6,0,146,42,14,white,ink)
     view.Position=UDim2.new(0,6,1,-50)
@@ -1418,7 +1410,7 @@ local function createPanorama()
     end
     view.Activated:Connect(function() chase=not chase end)
     leave.Activated:Connect(function()
-        if screen=="ride" or screen=="sleep" then event:FireServer("close") end
+        if screen=="sleep" then event:FireServer("close") end
     end)
     local function cityTime()
         if not stamp or screen=="menu" or screen=="pause" or screen=="sleep" then return snapshotAt end
@@ -1452,9 +1444,9 @@ local function createPanorama()
         timeLabel.Visible=type(screen)=="number" and app==0
         exit.Visible=screen=="ride" and route.open(seconds)
         view.Visible=screen=="ride"
-        leave.Visible=screen=="sleep" or view.Visible
-        message.Visible=leave.Visible
-        leave.Text=if screen=="sleep" then tr("Проснуться","Wake up") else tr("В гараж","Return to garage")
+        leave.Visible=screen=="sleep"
+        message.Visible=leave.Visible or view.Visible
+        leave.Text=tr("Проснуться","Wake up")
     end
     local delta=0
     game:GetService("RunService").RenderStepped:Connect(function(dt)
@@ -1469,6 +1461,12 @@ local function createPanorama()
         if awake then seconds=if stamp then cityTime() else math.min(seconds+dt,data.seconds+1.4) end
         if screen=="sleep" then bedLeft-=dt end
         cityUI.step(dt,seconds)
+        local camera=workspace.CurrentCamera
+        if slotX and camera then
+            local owner=workspace:FindFirstChild("Workshop_"..(math.round(slotX/route.spacing)+1))
+            harness.bind(owner,Vector3.new(slotX,0,0))
+            harness.step(dt,camera.CFrame.Position,if screen=="walk" then player.Character else nil,low,screen=="pause")
+        end
         delta+=dt
         if screen~="ride" and delta<(if low then 1/15 else 1/30) then return end
         effects(delta,spawnPosition,route.spacing,screen,data)
@@ -1509,8 +1507,7 @@ local function createPanorama()
 end
 local syncWorld=createPanorama()
 
-event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,station,receipt,wet,serverTime,sentAt)
-    visit=station
+event.OnClientEvent:Connect(function(snapshot,storage,nextScreen,spawn,token,emitter,sleepLeft,receipt,wet,serverTime,sentAt)
     local site=if nextScreen=="market" then 4 elseif nextScreen=="civic" then 9 else nil
     if site then nextScreen=1 end
     if player.Character then listener(player.Character) end

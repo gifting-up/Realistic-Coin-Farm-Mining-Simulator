@@ -136,7 +136,7 @@ local function waterfront(path,slab)
     for _,track in L.tracks(path) do
         local x=track.center.x
         local a,b=track.center.z-track.size.z/2,track.center.z+track.size.z/2
-        for _,span in {{a,path.street-4.45},{path.street+4.45,b}} do
+        for _,span in {{a,path.street-path.gate.halfRoad},{path.street+path.gate.halfRoad,b}} do
             slab("TrackBed",x,-0.4,(span[1]+span[2])/2,track.size.x,track.size.y,span[2]-span[1],dark,concrete)
         end
         for _,side in {-1,1} do
@@ -149,11 +149,14 @@ local function waterfront(path,slab)
 end
 
 local function streets(path,slab)
-    for _,p in L.pavement(path) do
+    local paving={Kerb=cream,greenbelt=leaf,parking=rgb(90,99,107),garden=rgb(103,147,84),square=rgb(179,156,132),
+        arcade=rgb(184,175,149),court=rgb(127,151,108)}
+    for _,p in L.tiles do
         if p.kind=="reserved" then continue end
-        local road=p.kind=="CrossingRoad"
-        local h=if road then 0.35 else 0.093
-        slab(p.kind,(p.l+p.r)/2,h/2-0.02,(p.b+p.f)/2,p.r-p.l,h,p.f-p.b,stone,if road then Enum.Material.Asphalt else concrete)
+        local mat=if p.kind=="CrossingRoad" or p.kind=="parking" then Enum.Material.Asphalt
+            elseif p.kind=="square" then brick elseif p.soil then grass else concrete
+        local name=if paving[p.kind] then "Block_"..p.kind else p.kind
+        slab(name,(p.l+p.r)/2,(p.top-0.02)/2,(p.b+p.f)/2,p.r-p.l,p.top+0.02,p.f-p.b,paving[p.kind] or stone,mat)
     end
     local stripes={-114,path.bridges[1],-13,path.bridges[2],149}
     local function mark(id,x,z,w,d)
@@ -395,15 +398,6 @@ local function pavilion(site,slab,sign,interact,terminals,prompts)
 end
 
 local function grounds(slab)
-    local paving={greenbelt=leaf,parking=rgb(90,99,107),garden=rgb(176,164,128),square=rgb(179,156,132),
-        arcade=rgb(184,175,149),court=rgb(147,154,134)}
-    for _,b in L.blocks do
-        local x,z=b.center.x,b.center.z
-        local w,d=b.size.x,b.size.z
-        local mat=if b.kind=="parking" then Enum.Material.Asphalt elseif b.kind=="square" then brick
-            elseif b.kind=="court" or b.kind=="greenbelt" then grass else concrete
-        slab("Block_"..b.kind,x,0.0175,z,w,0.075,d,paving[b.kind],mat)
-    end
     -- Карманы у рынка, городских касс и речного парка. Машины припаркованы.
     for i,lot in L.parking do
         local x,z=lot.center.x,lot.center.z
@@ -433,7 +427,7 @@ local function grounds(slab)
         end
     end
     -- Крытые рыночные прилавки с тентом, стойками и цветочными лотками.
-    for _,p in {{-96,-4},{-76,-4},{-24,-154},{123,-98.5},{165,-7},{2,-264}} do
+    for _,p in L.markets do
         local x,z=table.unpack(p)
         slab("MarketBench",x,1.665,z,10.8,3.22,4.2,oak,planks)
         for _,side in {-1,1} do
@@ -459,16 +453,14 @@ local function gardens(slab)
         trunk.Shape=Enum.PartType.Cylinder
         trunk.Orientation=v(0,math.deg(t.angle),90+math.deg(t.lean))
     end
-    for _,g in L.gardens do
-        local x,z=g.x,g.z
-        for side=-1,1,2 do
-            local d=(g.d-6.2)/2
-            slab("FlowerBed",x,0.2875,z+side*(3.1+d/2),g.w,0.465,d,leaf,grass)
-            if g.w<14 or g.d<24 or side<0 then continue end
-            local u=x+g.w/4
-            local seat=slab("ParkBench",u,1.85,z+4.22,7.4,0.46,2.08,oak,planks,"Seat")
-            slab("BenchSlats",u,2.96,z+5.33,7.4,2.38,0.24,oak,planks)
-            for _,dx in {-2.94,2.94} do slab("Stool",u+dx,1.07,z+4.22,0.52,1.1,1.73,dark,metal) end
+    for _,p in L.benches do
+        local x,z=p.x,p.z
+        local seat=slab("ParkBench",x,1.85,z,7.4,0.46,2.08,oak,planks,"Seat")
+        seat.Transparency=1
+        slab("BenchSlats",x,2.96,z+1.11,7.4,2.38,0.24,oak,planks).Transparency=1
+        for _,dx in {-2.94,2.94} do
+            local y=L.surface(x+dx,z).top
+            slab("Stool",x+dx,(1.62+y)/2,z,0.52,1.62-y,1.73,dark,metal)
         end
     end
     local pool=L.fountain
@@ -484,17 +476,22 @@ local function gardens(slab)
         for _,side in {-1,1} do
             slab("LookoutRafter",x+5.25*side,9.44,z-1.6,0.46,0.38,6.8,oak,wood)
         end
-        slab("LookoutSeat",x,1.57,z,8.3,0.46,1.7,oak,wood,"Seat")
-        slab("LookoutBack",x,2.52,z+0.93,8.3,2.14,0.23,dark,metal)
+        slab("LookoutSeat",x,1.57,z,8.3,0.46,1.7,oak,wood,"Seat").Transparency=1
+        slab("LookoutBack",x,2.52,z+0.93,8.3,2.14,0.23,dark,metal).Transparency=1
         for k=-1,1,2 do
-            slab("LookoutPost",x+5.25*k,4.615,z,0.37,9.27,0.37,dark,metal)
-            slab("LookoutFoot",x+3.1*k,0.66,z,0.46,1.36,1.48,dark,metal)
+            local ground=L.surface(x+5.25*k,z).top
+            slab("LookoutPost",x+5.25*k,(9.25+ground)/2,z,0.37,9.25-ground,0.37,dark,metal)
+            ground=L.surface(x+3.1*k,z).top
+            slab("LookoutFoot",x+3.1*k,(1.34+ground)/2,z,0.46,1.34-ground,1.48,dark,metal)
         end
     end
     for _,bike in L.bikes do
         for n=1,3 do
             local x,z=bike.x+2.5*n,bike.z
-            for _,k in {-1,1} do slab("CycleStand",x,1.23,z+1.6*k,0.2,2.5,0.2,dark,metal) end
+            for _,k in {-1,1} do
+                local y=L.surface(x,z+1.6*k).top
+                slab("CycleStand",x,(y+2.48)/2,z+1.6*k,0.2,2.48-y,0.2,dark,metal)
+            end
             slab("CycleBar",x,2.58,z,0.2,0.2,3.4,teal,metal)
         end
     end

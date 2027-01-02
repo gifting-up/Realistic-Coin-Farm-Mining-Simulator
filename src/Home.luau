@@ -135,7 +135,7 @@ function Home.new(parent,origin,action,locale,power)
     local opposite={door="doorHall",street="streetOutside",garage="garageOutside"}
     local primary={doorHall="door",streetOutside="street",garageOutside="garage"}
     local function button(name,id,x,z,side,range,hold)
-        local b=part(name,x,4,z,if side then 0.18 else 0.82,1,if side then 0.82 else 0.18,teal,metal)
+        local b=part(name,x,4,z,if side then 0.06 else 0.72,0.88,if side then 0.72 else 0.06,teal,metal)
         b.CanCollide,b.CanTouch=false,false
         trigger(b,id,range,hold)
         return b
@@ -182,8 +182,8 @@ function Home.new(parent,origin,action,locale,power)
         pin.Shape=Enum.PartType.Cylinder
         pin.CanCollide,pin.CanTouch,pin.CanQuery,pin.CastShadow=false,false,false,false
     end
-    button("DoorControl","door",3.76,12.41,false,6.4,0.45)
-    button("DoorControlHall","doorHall",3.76,13.59,false,6.4,0.45)
+    button("DoorControl","door",3.76,12.47,false,6.4,0.45)
+    button("DoorControlHall","doorHall",3.76,13.53,false,6.4,0.45)
     hinge("door",door,-2.8,0,90,0.82,-0.16)
     -- Сторона петель в коридоре. Обе двери идут к входящему игроку.
     group("StreetEntrance")
@@ -214,8 +214,8 @@ function Home.new(parent,origin,action,locale,power)
         pin.Shape=Enum.PartType.Cylinder
         pin.CanCollide,pin.CanTouch,pin.CanQuery,pin.CastShadow=false,false,false,false
     end
-    button("StreetButton","street",-14.76,19.685,false,6.5,0.42)
-    button("StreetButtonOutside","streetOutside",-16.59,20.44,true,6.5,0.42)
+    button("StreetButton","street",-14.76,19.745,false,6.5,0.42)
+    button("StreetButtonOutside","streetOutside",-16.53,20.44,true,6.5,0.42)
     hinge("street",street,0.15,0,90,0.8,-2.8)
 
     -- Полотно на роликах. Секция идёт вверх, затем по дуге под потолок.
@@ -252,8 +252,8 @@ function Home.new(parent,origin,action,locale,power)
         axle.CFrame=cf(origin+v(x,y,4))*rot(0,math.pi/2,0)
     end
     drive(15.27,10.03)
-    local control=button("GateButton","garage",15.41,11.55,true,7.5,0.6)
-    button("GateButtonOutside","garageOutside",16.59,11.55,true,7.5,0.6)
+    local control=button("GateButton","garage",15.47,11.55,true,7.5,0.6)
+    button("GateButtonOutside","garageOutside",16.53,11.55,true,7.5,0.6)
     local rattle=Instance.new("Sound")
     rattle.Name="RollerSound"
     rattle.SoundId="rbxasset://sounds/action_footsteps_plastic.mp3"
@@ -311,7 +311,7 @@ function Home.new(parent,origin,action,locale,power)
         end
     end
     room=model("WorkshopWall",home)
-    part("ServiceBench",-8.7,3.14,11.25,7.9,0.32,2.5,oak,wood)
+    solid("ServiceBench",-8.7,3.14,11.25,7.9,0.32,2.5)
     Fittings.workshop(add)
     for _,x in {-11.43,-5.97} do
         solid("ToolCabinet",x,1.505,11.35,2.05,2.95,2.2)
@@ -333,6 +333,10 @@ function Home.new(parent,origin,action,locale,power)
     -- Входы 5,4 / 5,5 / 5,3. Проход на кухню справа от обеденной группы.
     for _,span in {{-15.5,-12.3},{-6.9,2.4},{7.9,9.8},{15.1,15.5}} do
         part("HallPartition",(span[1]+span[2])/2,4.615,20,span[2]-span[1],9.17,0.45,ivory)
+    end
+    for _,k in {-1,1} do
+        if k<0 then add("HallSkirt",-2.25,0.217,19.735,9.3,0.374,0.08,slate,metal) end
+        add("JambTrim",-2.25+k*4.565,4.802,19.721,0.17,8.796,0.108,oak,wood)
     end
     part("Header",0,11.35,20,31,4.3,0.45,ivory)
     room=model("Bedroom",home)
@@ -479,6 +483,7 @@ function Home.new(parent,origin,action,locale,power)
     end
     for _,k in {-1,1} do
         part("HandleStand",2.3+1.285*k,2.61,33.148,0.156,0.178,0.164,silver,metal)
+        part("GripCollar",2.3+1.285*k,2.61,33.211,0.041,0.221,0.221,slate,metal,nil,v(0,90,0)).Shape=Enum.PartType.Cylinder
         part("HingeTab",2.3+1.582*k,0.577,33.216,0.16,0.26,0.028,silver,metal)
     end
     part("OvenHandle",2.3,2.61,32.965,2.96,0.2,0.202,coal,metal)
@@ -559,6 +564,7 @@ function Home.new(parent,origin,action,locale,power)
         end
         for _,sign in {-1,1} do
             local at=y+sign*(h/2-0.44)
+            part("KnuckleBolt",axisX-0.399,at+0.15,32.915,0.032,0.102,0.102,silver,metal,nil,v(0,90,0)).Shape=Enum.PartType.Cylinder
             part("ColdHingeLeaf",axisX-0.26,at+0.15,32.97,0.52,0.26,0.08,slate,metal)
             knuckle("ColdHingeMoving",at+0.15,0.30,silver)
         end

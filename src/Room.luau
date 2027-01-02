@@ -135,7 +135,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             return p
         end
         for _,k in {-1,1} do support(2.94,5.2,k*9.72,0.34,10.4,0.34) end
-        local bench=support(2.41,1.56,0,1.96,0.32,8)
+        support(2.41,1.56,0,1.96,0.32,8)
         support(3.28,2.52,0,0.22,1.9,8)
         local awning=support(0,10.5,0,cfg.width,0.36,cfg.length)
         lamp(awning,rgb(238,232,215),14,0.42)
@@ -156,21 +156,11 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         end
         local board,boardAt=promptAt(info,"board",-1.92,0)
         board.ObjectText="T1  ·  "..name
-        local exit,exitAt=promptAt(bench,"return",0.85,-5.7)
         local tx,tz=path.disembark(i)
-        stops[i]={landing=offset+Vector3.new(tx,y+3.4,tz),board=board,exit=exit,
-            actions={board=boardAt,exit=exitAt},x=x,z=z,side=side,label=sign(info,"T1",green)}
+        stops[i]={landing=offset+Vector3.new(tx,y+3.4,tz),board=board,
+            boardAt=boardAt,x=x,z=z,side=side,label=sign(info,"T1",green)}
     end
     parent=model
-    local function zone(player)
-        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not root then return nil end
-        local p=root.Position-offset
-        for i,stop in stops do
-            if math.abs(p.X-stop.x)<path.stop.width/2+3.3 and math.abs(p.Z-stop.z)<path.stop.length/2+3*path.stop.stair+0.3 then return i end
-        end
-        return nil
-    end
     local function atTerminal(player,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         return root and public[id] and (root.Position-public[id].Position).Magnitude<=8
@@ -205,14 +195,14 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     local function within(player,i,id)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local stop=stops[i]
-        if not root or not stop or not stop.actions[id] or root.Anchored then return false end
+        if not root or not stop or id~="board" or root.Anchored then return false end
         local p=root.Position-offset
         local onDeck=math.abs(p.X-stop.x)<=path.stop.width/2+0.4
         local doorX=stop.x-stop.side*(path.stop.gap-path.car.width/2)
         local threshold=id=="board" and math.abs(p.X-doorX)<=1.4 and math.abs(p.Z-stop.z)<path.car.door/2-0.45
         return (onDeck or threshold) and p.Y>path.stop.level
-            and (root.Position-stop.actions[id]).Magnitude<=5.7
-            and Interaction.visible(player,nil,stop.actions[id])
+            and (root.Position-stop.boardAt).Magnitude<=5.7
+            and Interaction.visible(player,nil,stop.boardAt)
     end
     local function outside(player)
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -260,7 +250,6 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         if enabled~=activeBoard or lastScreen~=screen then
             for i,stop in stops do
                 stop.board.Enabled=i==enabled
-                stop.exit.Enabled=screen=="walk"
             end
             lastScreen,activeBoard=screen,enabled
         end
@@ -356,7 +345,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     for _,x in {-15,-12.7} do
         for _,z in {1,9} do
             part(x,4,z,0.2,8,0.25,dark,metal)
-            rack("UprightFlange",x+0.126,4,z,0.052,7.76,0.091)
+            rack("RackFoot",x,0.11,z,0.46,0.16,0.48)
+            local flange=rack("UprightFlange",x+0.126,4,z,0.052,7.62,0.16)
+            WorkshopTech.grid(flange,Enum.NormalId.Right,1,30,dark,"▪")
             for _,y in {1,7} do rack("ShelfBolt",x+0.174,y,z,0.05,0.123,0.123).Shape=Enum.PartType.Cylinder end
         end
     end
@@ -457,7 +448,6 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     parent=model
 
     -- Оконный проём и наружная часть рамы заданы в HouseShell.
-    part(0,3.89,-11.78,30.6,0.18,0.44,white)
     strip(0,11,-11.95,30)
     local updateEquipment=WorkshopTech.workshop(model,offset,power)
     local stations={}
@@ -491,11 +481,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             table.insert(leds,led)
         end
         local screen,display
-        -- Кабели уходят за стойку через втулку, а не пересекают клавиши.
-        local function wire(px,pz,tx,tz)
-            local dx,dz=tx-px,tz-pz
-            local cable=detail("Cable",(px+tx)/2,3.221,(pz+tz)/2,0.037,0.037,math.sqrt(dx*dx+dz*dz),rubber)
-            cable.Orientation=Vector3.new(0,math.deg(math.atan2(dx,dz)),0)
+        local function port(id,...)
+            local p=detail(...)
+            p:SetAttribute("WirePort",id..i)
+            return p
         end
         local function addDesk()
             part(x,3,-9.6,8.5,0.35,4.35,if main then wood else rgb(91,91,93),Enum.Material.Wood).Name="Desk"
@@ -503,7 +492,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 part(x+dx,1.5425,-9.6,0.28,2.565,4,graphite,metal)
                 part(x+dx,0.175,-9.6,0.48,0.17,4.1,rubber)
             end
-            detail("DeskCrossbar",x,2.61,-11.43,7.32,0.326,0.202,graphite,metal)
+            -- В задней поперечине оставлен вывод к закреплённому жгуту.
+            detail("DeskCrossbar",x-3.355,2.61,-11.43,0.61,0.326,0.202,graphite,metal)
+            detail("DeskCrossbar",x+0.405,2.61,-11.43,6.51,0.326,0.202,graphite,metal)
+            detail("WireGuide",x-2.95,2.742,-11.43,0.2,0.166,0.202,steel,metal)
             for _,k in {-1,1} do
                 detail("DeskBracket",x+k*3.53,2.722,-9.18,0.26,0.206,2.82,silver,metal)
             end
@@ -511,10 +503,16 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             part(x,0.06,-8.1,8.45,0.06,7.44,dark).Name="ChairMat"
             detail("DeskMat",x+1.23,3.19,-8.68,5.68,0.026,2.22,if main then dark else rubber,Enum.Material.Fabric)
             detail("DeskEdge",x,3.01,-7.407,8.48,0.187,0.041,if main then rgb(164,103,54) else graphite,Enum.Material.Wood)
-            detail("CableBasket",x,2.613,-11.266,6.192,0.461,0.521,graphite,metal)
+            detail("CableBasket",x,2.422,-11.266,6.192,0.079,0.521,graphite,metal)
+            detail("TrayRim",x-0.4125,2.643,-11.04,5.365,0.363,0.068,steel,metal)
+            detail("TrayRim",x+2.8325,2.643,-11.04,0.525,0.363,0.068,steel,metal)
+            for _,side in {-1,1} do
+                detail("TrayClip",x+side*2.15,2.643,-11.478,0.16,0.364,0.085,steel,metal)
+            end
             local grommet=detail("Grommet",x+2.42,3.20,-10.96,0.05,0.36,0.36,rubber)
             grommet.Shape,grommet.Orientation=Enum.PartType.Cylinder,Vector3.new(0,0,90)
-            detail("CordInlet",x+2.42,3.232,-10.96,0.173,0.02,0.187,steel,metal)
+            port("hub","CordInlet",x+2.42,3.254,-10.96,0.245,0.067,0.238,steel,metal)
+            port("under","CableBushing",x+2.42,2.77,-10.96,0.19,0.11,0.16,rubber)
         end
         local chairModel
         local function addChair(premium)
@@ -567,10 +565,13 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             detail("StandInlay",mx,3.79,-10.59,0.12,0.72,0.04,rubber)
             part(mx,cy,-10.6,width+2*bezel,height+2*bezel,0.28,rubber,metal)
             detail("VesaArm",mx,4.785,-10.972,0.64,0.518,0.178,graphite,metal)
-            detail("DisplayPlug",mx+0.663,4.742,-10.999,0.278,0.21,0.148,rubber)
-            detail("DisplayWire",mx+0.663,3.941,-11.043,0.063,1.425,0.063,rubber)
-            wire(mx+0.663,-11.043,x+2.42,-10.96)
+            port("display","DisplayPlug",mx+0.663,4.742,-10.999,0.278,0.21,0.148,rubber)
             local shield=detail("DisplayShell",mx,cy,-10.835,width*0.86,height*0.79,0.18,trim,metal)
+            for _,side in {-1,1} do
+                detail("TiltBearing",mx+side*0.33,4.785,-10.972,0.048,0.176,0.176,silver,metal).Shape=Enum.PartType.Cylinder
+                detail("MonitorPad",mx+side*0.79,3.18,-10.65,0.219,0.012,0.79,rubber)
+                detail("VentSlot",mx+side*width*0.31,cy+height*0.39,-10.929,width*0.18,0.061,0.026,rubber)
+            end
             WorkshopTech.grid(shield,Enum.NormalId.Front,20,7,rubber,"|")
             detail("DisplayLine",mx,cy+height/2+bezel*0.55,-10.449,width,0.027,0.025,trim,metal)
             detail("MonitorChin",mx,4.15,-10.4,width+2*bezel,0.22,0.12,graphite)
@@ -589,7 +590,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         end
         local function addKeyboard()
             local kx=x+0.86
-            wire(kx,-8.97,x+2.42,-9.76)
+            port("keys","KeyBoot",kx,3.275,-9.155,0.185,0.106,0.147,rubber)
             local boardWidth=if main then 3.19 else 3.92
             detail("Keyboard",kx,3.263,-8.47,boardWidth,0.12,1.24,trim,metal)
             detail("KeyboardEdge",kx,3.267,-7.846,boardWidth-0.1,0.061,0.021,if main then ivory else silver,metal)
@@ -626,7 +627,6 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         end
         local function addMouse()
             local mouse=x+3.23
-            wire(mouse,-9.06,x+2.42,-9.76)
             local casing=Instance.new("Model")
             casing.Name="MouseAssembly"
             casing.Parent=station
@@ -634,7 +634,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             casing.PrimaryPart=detail("MouseBase",mouse,3.251,-8.49,0.69,0.098,1.17,rubber)
             detail("MousePalm",mouse,3.442,-8.26,0.656,0.21,0.716,trim).Shape=Enum.PartType.Ball
             detail("MouseSeam",mouse,3.406,-8.672,0.584,0.05,0.032,rubber)
-            detail("MouseCableBoot",mouse,3.26,-9.048,0.103,0.099,0.212,rubber)
+            port("mouse","MouseCableBoot",mouse,3.26,-9.048,0.103,0.099,0.212,rubber)
             detail("DPI",mouse,3.55,-8.51,0.081,0.046,0.13,if main then blue else silver)
             for k=0,1 do
                 detail("ThumbKey",mouse-0.321,3.382,-8.543+k*0.21,0.074,0.07,0.168,silver)
@@ -697,21 +697,31 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             local drive=component("DriveLabel",1.055,3.84,0.91,0.025,0.39,0.69,ivory)
             printFace(drive,right,farm.specs[i].disk.."\n||| ||| | ||",rubber,270,112)
             component("SATACable",0.97,4.287,0.91,0.09,0.31,0.119,red)
+            component("HarnessPlug",0.391,6.69,1.592,0.38,0.18,0.309,graphite)
+            component("HarnessBoot",0.326,4.522,1.614,0.5,0.219,0.292,rubber)
             for n=0,2 do
-                component("PowerLead",0.52,5.628,1.549+0.071*n,0.1,2.03,0.045,if main then spectrum[n+1] else graphite)
+                local wire=component("PowerLead",0.52,5.628,1.549+0.071*n,2.03,0.063,0.063,if main then spectrum[n+1] else graphite)
+                wire.Shape,wire.Orientation=Enum.PartType.Cylinder,Vector3.new(0,0,90)
             end
-            detail("ACPlug",tower-0.47,3.84,-11.768,0.288,0.206,0.205,rubber)
-            detail("ACLead",tower-0.47,3.637,-11.819,0.071,0.34,0.071,rubber)
-            detail("ACOutlet",tower-0.47,3.32,-11.88,0.566,0.344,0.24,ivory)
+            detail("ACShank",tower-0.47,3.84,-11.666,0.19,0.147,0.057,steel,metal)
+            port("ac","ACPlug",tower-0.47,3.84,-11.768,0.252,0.206,0.205,rubber)
+            detail("ACOutlet",tower-0.47,3.382,-11.901,0.448,0.347,0.198,ivory)
+            port("supply","MainsBoot",tower-0.47,3.379,-11.743,0.205,0.142,0.118,rubber)
+            detail("BusShank",tower-0.475,6.587,-11.681,0.16,0.077,0.147,graphite,metal)
+            port("usb","HubPlug",tower-0.475,6.587,-11.761,0.184,0.095,0.19,steel,metal)
+            port("usbClip","HubTie",x-2.95,2.776,-11.86,0.138,0.127,0.28,graphite,metal)
+            local jack=tower-0.6
+            local plug=if main then "PatchPlug" else "LAN2Plug"
+            port("lan",plug,jack,6.12,-11.796,0.19,0.175,0.21,blue)
+            port("patch",plug,-14.46,6.12,if main then -10.825 else -10.375,0.29,0.175,0.19,blue)
+            local runY=if main then 3.568 else 2.162
+            port("elbow","CableElbow",if main then -13.94 else -13.47,4.35,-11.89,0.17,0.145,0.22,steel,metal)
+            port("tie","WallTie",if main then -13.59 else -13.07,runY,-11.899,0.158,0.174,0.202,steel,metal)
+            port("lanClip","PatchTie",jack-0.368,runY,-11.895,0.159,0.182,0.21,steel,metal)
             if not main then
-                -- Второй патч-корд под окном появляется только вместе с ПК 02.
-                local jack=tower-0.6
-                detail("LAN2Plug",jack,6.12,-11.791,0.19,0.175,0.21,blue)
-                detail("LAN2Plug",-14.456,6.12,-10.375,0.29,0.175,0.19,blue)
-                detail("LAN2",jack,4.892,-11.809,0.074,2.456,0.074,rubber)
-                detail("LAN2",(-14.35+jack)/2,3.663,-11.809,jack+14.42,0.074,0.074,rubber)
-                detail("LAN2",-14.35,3.663,-11.092,0.074,0.074,1.434,rubber)
-                detail("LAN2",-14.35,4.892,-10.375,0.074,2.456,0.074,rubber)
+                for _,at in {-10,-6,-2,1} do
+                    detail("WallTie",at,runY,-11.896,0.141,0.149,0.208,steel,metal)
+                end
             end
             -- Три впускных вентилятора в одной вертикальной плоскости.
             for n=0,2 do
@@ -836,7 +846,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 end
             end
             if not installed.cable and (installed.keyboard or installed.mouse) then
-                wire(x+2.42,-9.76,x+2.42,-10.96)
+                port("comb","CableComb",x+2.42,3.267,-9.772,0.31,0.128,0.129,steel,metal)
                 installed.cable=true
             end
             if pc then
@@ -872,9 +882,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         local dial=decorative(part(x,4.806,-10.39,0.162,0.376,0.376,steel,metal))
         dial.Name,dial.Shape,dial.Orientation="PulseDial",Enum.PartType.Cylinder,Vector3.new(0,0,90)
         decorative(part(x,4.897,-10.288,0.036,0.02,0.149,dark))
-        decorative(part(x,3.58,-10.904,0.24,0.15,0.138,steel,metal)).Name="PulseJack"
-        decorative(part(x,3.405,-10.951,0.064,0.362,0.064,dark)).Name="PulseWire"
-        decorative(part(x-0.669,3.223,-10.951,1.342,0.042,0.042,dark)).Name="PulseWire"
+        local jack=decorative(part(x,3.58,-10.926,0.24,0.15,0.182,steel,metal))
+        jack.Name="PulseJack"
+        jack:SetAttribute("WirePort","pulse")
         for _,y in {3.73,4.36} do
             local d=if y<4 then 0.71 else 0.38
             for n,c in {steel,rgb(12,21,30),rgb(73,98,118)} do
@@ -890,7 +900,7 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         parent=model
     end
     model.Parent=workspace
-    return {transportStep=transportStep,swimming=swimming,rescue=rescue,atTerminal=atTerminal,zone=zone,ride=ride,unseat=unseat,arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
+    return {transportStep=transportStep,swimming=swimming,rescue=rescue,atTerminal=atTerminal,ride=ride,unseat=unseat,arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
         speaker=function() return emitter end,update=function(data)
         apartment.update(data,path.minutes(data.seconds,data.clockShift))
         updateEquipment(data)
@@ -903,8 +913,6 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 (if ru then "Отправление  " else "Departs  ")..math.ceil(waitTime) else
                 (if ru then "Прибытие  " else "Arrives  ")..remaining)..(if ru then " с" else " s")
             stop.board.ActionText=if ru then "Сесть в трамвай" else "Board tram"
-            stop.exit.ActionText=if ru then "Вернуться в гараж" else "Return to garage"
-            stop.exit.ObjectText=if stop.board.Enabled then "T1  ·  "..path.stations[i] else "T1  ·  "..remaining..(if ru then " с" else " s")
         end
         updateDeliveries(data)
         if data.speaker and not speakerModel then installSpeaker() end

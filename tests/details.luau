@@ -29,6 +29,14 @@ for _,p in items do
     end
 end
 assert(#find("Name","SeatPivot")==2 and get("ToiletSeat").Transparency==1)
+local top=get("ServiceBench")
+assert(top.Transparency==1 and #find("Name","BeechPlank")==5)
+near(get("VisePlate").Position.Y-get("VisePlate").Size.Y/2,top.Position.Y+top.Size.Y/2)
+assert(#find("Name","SpindleStop")==2 and #find("Name","BaseNut")==4 and #find("Name","JawKnurl")==18)
+assert(#find("Name","RackFoot")==4 and #find("Name","UprightFlange")==4)
+for _,id in {"KnuckleBolt","GripCollar"} do
+    for _,p in find("Name",id) do assert(joints[p] and not p.CanQuery and not p.CanTouch,id) end
+end
 local entry=get("StreetDoor")
 assert(entry.Transparency==1 and #find("Name","StreetPane")==3)
 for _,pane in find("Name","StreetPane") do

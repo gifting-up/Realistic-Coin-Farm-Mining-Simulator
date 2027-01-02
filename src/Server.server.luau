@@ -13,7 +13,7 @@ local Home=require(script.Parent.Home)
 type Session = {
     slot:number, owner:string, data:Farm.State, savedAt:number, elapsed:number,
     screen:string|number, active:boolean, room:any?, pausedFrom:(number|string)?,
-    sleepLeft:number?, skip:number?, sleepSpan:number?, visit:number?, resetToken:string?, resetUntil:number?, window:number?, requests:number?,
+    sleepLeft:number?, skip:number?, sleepSpan:number?, resetToken:string?, resetUntil:number?, window:number?, requests:number?,
     busy:boolean?, persistent:boolean?, warning:boolean?,
 }
 local profiles:{[Player]:Session}={}
@@ -66,7 +66,7 @@ end
 
 local function send(p,a,receipt)
     local status=if a.warning then "warning" elseif a.persistent then "saved" else "demo"
-    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft,a.visit,receipt,a.room.swimming(p),
+    event:FireClient(p,a.data,status,a.screen,a.room.spawn.Position,a.resetToken,a.room.speaker(),a.sleepLeft,receipt,a.room.swimming(p),
         a.data.seconds+a.elapsed,workspace:GetServerTimeNow())
 end
 
@@ -124,11 +124,6 @@ local function join(p)
                 freeze(p,a)
                 send(p,a)
                 return
-            elseif station=="return" and a.room.within(p,a.room.zone(p),"exit") then
-                a.visit=nil
-                a.room.home(p)
-                send(p,a)
-                return
             end
             if not apartment.near(p,station) then return end
             if station=="alarm" then
@@ -173,7 +168,7 @@ local function join(p)
         if profiles[p]~=a or not root or not humanoid then return end
         freeze(p,a)
         humanoid.Died:Once(function()
-            a.sleepLeft,a.pausedFrom,a.visit,a.skip=nil,nil,nil,nil
+            a.sleepLeft,a.pausedFrom,a.skip=nil,nil,nil
             if profiles[p]~=a then return end
             a.room.unseat(p)
             if a.active then a.screen="walk" end
@@ -242,7 +237,7 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         fresh.lang,fresh.light,fresh.hints=a.data.lang,a.data.light,a.data.hints
         fresh.paper=a.data.paper
         fresh.ecoView,fresh.alarm=a.data.ecoView,a.data.alarm
-        a.visit,a.skip=nil,nil
+        a.skip=nil
         fresh.volume=a.data.volume
         -- Просроченный запрос не должен попасть в новую попытку.
         fresh.city.sequence=a.data.city.sequence
@@ -288,22 +283,16 @@ event.OnServerEvent:Connect(function(p,action,index,sku)
         return
     elseif action=="shore" and a.screen=="walk" then
         if not a.room.swimming(p) or not a.room.rescue(p) then return end
-        a.visit=nil
     elseif action=="exit" and a.screen=="ride" then
         local t=a.data.seconds+a.elapsed
         if not Route.open(t) then return end
         local _,stop=Route.tram(t)
-        a.visit=stop
         a.room.unseat(p)
         a.room.arrive(p,stop)
         a.screen="walk"
     elseif action=="close" then
         if a.screen=="sleep" then a.room.apartment.rest(p,false); a.sleepLeft,a.skip=nil,nil end
-        if a.screen=="ride" then
-            a.room.unseat(p)
-            a.visit=nil
-            a.room.home(p)
-        end
+        if a.screen=="ride" then return end
         a.screen="walk"
     elseif StoreCatalog.zone(a.screen) then
         return
@@ -363,9 +352,9 @@ Run.Heartbeat:Connect(function(dt)
                 send(p,a)
             end
         end
-        if a.room and a.screen~="ride" and a.pausedFrom~="ride" and a.room.outside(p,a.visit) then
+        if a.room and a.screen~="ride" and a.pausedFrom~="ride" and a.room.outside(p) then
             a.room.home(p)
-            a.sleepLeft,a.pausedFrom,a.visit,a.skip=nil,nil,nil,nil
+            a.sleepLeft,a.pausedFrom,a.skip=nil,nil,nil
             if a.active then a.screen="walk" end
             freeze(p,a)
             send(p,a)
@@ -400,7 +389,6 @@ Run.Heartbeat:Connect(function(dt)
             if count>0 then
                 a.elapsed-=count
                 for _=1,count do Farm.tick(a.data) end
-                if a.screen=="walk" then a.visit=a.room.zone(p) end
                 if type(a.screen)=="number" and not a.room.near(p,a.screen) then
                     a.screen="walk"
                     freeze(p,a)

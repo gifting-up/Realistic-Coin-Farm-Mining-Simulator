@@ -330,35 +330,14 @@ end
 L.lookouts={point(-158,-20),point(68,44)}
 L.fountain=lot("fountain","landmark",68,-236,14,9,12)
 L.bikes={point(-39,-154),point(80,26),point(76,-158),point(-88,-98)}
-L.trees={}
-local function tree(x,z,base)
-    if x<=-182 or x>=187 then base=0.055 end
-    local seed=(math.abs(x*146+z*218)+31*#L.trees)%997
-    seed=math.floor(seed)
-    local kind=({"linden","birch","fir"})[1+seed%3]
-    local h=16.25+seed%48/4
-    local trunk=h*(if kind=="fir" then 0.39 else 0.46)
-    table.insert(L.trees,{x=x,z=z,seed=seed,kind=kind,base=base or -0.02,height=h,
-        trunk=trunk,width=0.84+h*0.022,angle=seed*0.31,lean=(seed%13-6)*0.012})
-end
+L.markets={{-96,-4},{-76,-4},{-24,-154},{123,-98.5},{165,-7},{2,-264}}
+L.benches={}
 for _,g in L.gardens do
-    local count=math.max(1,math.floor(g.w/11))
-    for _,side in {-1,1} do
-        for n=1,count do tree(g.x+g.w*((n-0.5)/count-0.5),g.z+g.d*0.32*side,0.52) end
-    end
+    if g.w>=14 and g.d>=24 then table.insert(L.benches,point(g.x+g.w/4,g.z+4.22)) end
 end
-for _,x in {-183,-161,-138,-114,-88,-62,-36,-13,9,149,182} do
-    tree(x,-316)
-end
-for _,x in {-187,188} do
-    for _,z in {76,49,23,-6,-99,-135,-177,-219,-253,-292} do tree(x,z) end
-end
-for _,x in {55,83} do
-    tree(x,85)
-end
-for _,x in {50,86} do
-    for _,z in {-246,-223,25,46} do tree(x,z,0.055) end
-end
+-- Узкая полоса земли за последним рядом домов.
+block("greenbelt",-81,-317,199,5)
+block("greenbelt",157,-317,58,5)
 function L.trunk(t)
     local r=t.trunk*math.sin(t.lean)
     return t.x-r*math.cos(t.angle),t.base+t.trunk*math.cos(t.lean),t.z+r*math.sin(t.angle)
@@ -504,11 +483,11 @@ function L.graph(path)
 end
 
 -- Разность прямоугольников. Уже вымощенные пересечения, настил и вода не дублируются.
-function L.pavement(path)
+local function paving(path)
     local map=L.graph(path)
     local tiles={}
     local function cut(l,r,b,f,start,kind)
-        if r-l<0.05 or f-b<0.05 then return end
+        if r-l<0.0001 or f-b<0.0001 then return end
         for i=start,#tiles do
             local t=tiles[i]
             if l>=t.r or r<=t.l or b>=t.f or f<=t.b then continue end
@@ -536,6 +515,17 @@ function L.pavement(path)
         cut(x-w,x+w,back,path.street-path.gate.halfRoad,1,"reserved")
         cut(x-w,x+w,path.street+path.gate.halfRoad,top,1,"reserved")
     end
+    -- Бортовые камни входят в габарит улицы. Разрывы оставляют зебры
+    -- и оба переезда на одной высоте с полотном дороги.
+    local starts=L.road.left
+    for _,x in {-114,path.bridges[1],-13,path.track.west,path.bridges[2],path.track.east,149,L.road.right+4} do
+        local r=if x==path.track.west or x==path.track.east then 8 else 4
+        for _,k in {-1,1} do
+            local z=path.street+k*(path.gate.halfRoad-0.18)
+            cut(starts,x-r,z-0.18,z+0.18,1,"Kerb")
+        end
+        starts=x+r
+    end
     cut(L.road.left,L.road.right,path.street-path.gate.halfRoad,path.street+path.gate.halfRoad,1,"CrossingRoad")
     cut(16.5,28,-4.5,12.5,1,"Pavement")
     for _,edge in map.edges do
@@ -549,6 +539,173 @@ function L.pavement(path)
         cut(math.min(a.x,b.x)-radius,math.max(a.x,b.x)+radius,
             math.min(a.z,b.z)-radius,math.max(a.z,b.z)+radius,1,"Pavement")
     end
-    return tiles
+    -- Проходы имеют приоритет. Каждый фрагмент мощения или газона вырезается
+    -- только на незанятом месте, включая границы соседних дворов.
+    for _,g in L.gardens do
+        cut(g.x-g.w/2,g.x+g.w/2,g.z-3.1,g.z+3.1,1,"GardenWalk")
+    end
+    local paths=table.clone(tiles)
+    for _,b in L.blocks do
+        local x,z=b.center.x,b.center.z
+        local w,d=b.size.x/2,b.size.z/2
+        cut(x-w,x+w,z-d,z+d,1,b.kind)
+    end
+    -- Удаляем внутренние швы соседних фрагментов одного покрытия. Схема
+    -- проходов остаётся отдельной, число физических плит уменьшается.
+    local function join(l,r,b,f)
+        local buckets,ordered={},{}
+        local compact={}
+        for _,p in tiles do
+            local key=p.kind.."/"..p[b].."/"..p[f]
+            local group=buckets[key]
+            if not group then
+                group={}
+                buckets[key]=group
+                table.insert(ordered,group)
+            end
+            table.insert(group,p)
+        end
+        for _,group in ordered do
+            table.sort(group,function(a,c) return a[l]<c[l] end)
+            local prev
+            for _,cell in group do
+                if prev and math.abs(prev[r]-cell[l])<1e-6 and prev[b]==cell[b] and prev[f]==cell[f] then
+                    prev[r]=cell[r]
+                else
+                    prev=table.clone(cell)
+                    table.insert(compact,prev)
+                end
+            end
+        end
+        tiles=compact
+    end
+    join("l","r","b","f")
+    join("b","f","l","r")
+    local soil={garden=true,court=true,greenbelt=true}
+    for _,p in tiles do
+        p.soil=soil[p.kind]==true
+        p.top=if p.kind=="CrossingRoad" or p.kind=="Kerb" then 0.33 else L.grade
+    end
+    return paths,tiles
 end
+local Route=require(script.Parent:WaitForChild("Route"))
+L.grade=0.055
+local paths,tiles=paving(Route)
+function L.pavement(path)
+    if path==Route then return paths end
+    return (paving(path))
+end
+L.tiles=tiles
+function L.surface(x,z)
+    for _,p in tiles do
+        if x>=p.l and x<=p.r and z>=p.b and z<=p.f then return p end
+    end
+    return {kind=if z<L.river.back then "OldTown" else "Residential",top=-0.02,soil=z>L.river.front}
+end
+
+-- Касание границы запрещено. Проверяем весь круг и прямоугольник в локальных
+-- осях, включая небольшие препятствия между выборками на окружности.
+function L.touches(site,x,z,r)
+    local a,b=localPoint(site,x,z)
+    return math.max(0,math.abs(a)-site.size.x/2)^2+math.max(0,math.abs(b)-site.size.z/2)^2<=r*r
+end
+function L.soilConflict(layers,x,z,r,grade)
+    for _,p in layers do
+        if not p.soil or p.top~=grade then
+            local dx,dz=math.max(p.l-x,0,x-p.r),math.max(p.b-z,0,z-p.f)
+            if dx*dx+dz*dz<=r*r then return p.kind end
+        end
+    end
+end
+local reservations={}
+local function reserve(p,tall)
+    table.insert(reservations,{site=p,tall=tall})
+end
+for _,p in L.protected(Route) do reserve(p,true) end
+for _,p in {L.home,L.abbey,L.tower} do reserve(p,true) end
+for _,sites in {L.houses,L.shops} do for _,p in sites do reserve(p,true) end end
+reserve(L.fountain,true)
+L.bins={}
+for _,p in L.benches do
+    local x,z=p.x-5.3,p.z+0.09
+    local a=L.surface(x,z)
+    if a.soil and a.l and x-0.9>a.l and x+0.9<a.r and z-0.9>a.b and z+0.9<a.f then
+        local bin=lot("LitterBin","bin",x,z,1.7,3,1.7)
+        bin.base=a.top
+        table.insert(L.bins,bin)
+        reserve(bin)
+    end
+end
+for _,k in {-1,1} do
+    reserve(lot("Fence","fence",0,(if k<0 then L.river.back else L.river.front)+k*0.52,384,2.4,0.42))
+end
+for _,p in L.bikes do reserve(lot("CycleStand","bike",p.x+5,p.z,9,3,7)) end
+for _,p in L.benches do reserve(lot("ParkBench","seat",p.x,p.z-1,8.4,4,4.7)) end
+for _,p in L.lookouts do reserve(lot("LookoutRoof","roof",p.x,p.z-1.6,13,10,7),true) end
+for _,p in L.markets do reserve(lot("MarketBench","stall",p[1],p[2],13,10,9),true) end
+for _,p in L.parking do reserve(p) end
+L.reservations=reservations
+-- Расстояние до ближайшей точки оси овального кольца, включая оба поворота.
+local mid=(Route.track.west+Route.track.east)/2
+local front=Route.originZ+Route.head*Route.scale
+local back=front-Route.straight*Route.scale
+function L.conflict(t,x,z)
+    local r=t.rootRadius
+    local tile=L.surface(x,z)
+    if not tile.soil then return tile.kind end
+    local bad=L.soilConflict(tiles,x,z,r,tile.top)
+    if bad then return bad end
+    local dz=z-math.clamp(z,back,front)
+    local track=math.abs(math.sqrt((x-mid)^2+dz*dz)-Route.radius*Route.scale)
+    if track<=t.crown+7 then return "T1" end
+    for _,entry in reservations do
+        local p=entry.site
+        if L.touches(p,x,z,if entry.tall then t.crown+1.6 else r+0.6) then return p.id end
+    end
+end
+L.trees={}
+local candidates=0
+local function plant(x,z,w,d)
+    candidates+=1
+    local seed=math.floor((math.abs(x*146+z*218)+31*candidates)%997)
+    local kind=({"linden","birch","fir"})[1+seed%3]
+    local h=16.25+seed%48/4
+    local lean=(seed%13-6)*0.012
+    local t={seed=seed,kind=kind,height=h,trunk=h*(if kind=="fir" then 0.39 else 0.46),
+        width=0.84+h*0.022,angle=seed*0.31,lean=lean,rootRadius=1.83*h/22,
+        crown=(if kind=="birch" then 6.7 else 7.5)*h/22+math.abs(lean)*h}
+    local function try(u,v)
+        if u<=-191 or u>=191 or v<=-319 or v>=87 then return end
+        local a=L.surface(u,v)
+        if not a.l or not a.soil or u-t.rootRadius<=a.l or u+t.rootRadius>=a.r
+            or v-t.rootRadius<=a.b or v+t.rootRadius>=a.f then return end
+        if L.conflict(t,u,v) then return end
+        for _,other in L.trees do
+            if (other.x-u)^2+(other.z-v)^2<(other.crown+t.crown)^2 then return end
+        end
+        t.x,t.z,t.base=u,v,a.top
+        table.insert(L.trees,t)
+        return true
+    end
+    -- Поиск ближайшего места внутри той же посадочной ячейки с шагом в stud.
+    local probes={}
+    if try(x,z) then return end
+    for dx=-w,w do for dz=-d,d do
+        if dx~=0 or dz~=0 then table.insert(probes,{dx,dz,dx^2+dz^2}) end
+    end end
+    table.sort(probes,function(a,b) return a[3]<b[3] or a[3]==b[3] and (a[1]<b[1] or a[1]==b[1] and a[2]<b[2]) end)
+    for _,p in probes do if try(x+p[1],z+p[2]) then return end end
+end
+for _,g in L.gardens do
+    local count=math.max(1,math.floor(g.w/11))
+    for _,side in {-1,1} do
+        for n=1,count do plant(g.x+g.w*((n-0.5)/count-0.5),g.z+g.d*0.32*side,
+            math.floor(g.w/count/2),math.floor(g.d*0.18)) end
+    end
+end
+for _,x in {-161,-138,-114,-88,-62,-36,-13,9,149,174} do plant(x,-317,5,1) end
+for _,x in {-187,189.5} do
+    for _,z in {76,49,23,-6,-99,-135,-177,-219,-253,-292} do plant(x,z,2,6) end
+end
+for _,x in {50,86} do for _,z in {-246,-223,25,46} do plant(x,z,5,4) end end
 return CityLayout

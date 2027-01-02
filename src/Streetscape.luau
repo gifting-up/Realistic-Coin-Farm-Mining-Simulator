@@ -168,6 +168,14 @@ function S.new(city,origin,make,windows,navy)
             block("Parapet",0,h-1.28,0,w+0.68,0.47,d+0.68,accent,stone)
         end
         detail(x,z,76,function(add)
+            local door=base*cf(0,5.46,front+0.4)
+            for _,k in {-1,1} do
+                add("EntryRail",door*cf(k*2.38,0,0.054),0.19,7.88,0.108,trim,wood)
+                add("LanternCage",base*cf(3.32+k*0.425,8.2,front+2.82),0.085,0.97,0.085,iron,metal)
+            end
+            add("EntryPlate",door*cf(2,-1.07,0.043),0.39,1.45,0.086,iron,metal)
+            add("EntryPull",door*cf(2,-1.07,0.163),0.123,1.12,0.154,brass,metal)
+            add("DoorKick",door*cf(0,-3.85,0.04),4.47,0.61,0.08,iron,metal)
             for _,p in panes do
                 add("Mullion",p.pose*cf(0,0,0.39),0.17,p.h,0.1,trim,metal)
                 if p.front then
@@ -217,9 +225,16 @@ function S.new(city,origin,make,windows,navy)
             p.Shape=Enum.PartType.Cylinder
         end
         local function at(level) return (axis*cf(0,height*level,0)).Position end
-        -- Серверное основание переходит в два всё более тонких участка.
-        limb(draw,"UpperTrunk",at(t.trunk/height-0.01),at(0.61),t.width*0.72,bark)
-        limb(draw,"Leader",at(0.6),at(0.85),t.width*0.39,bark)
+        local kink=axis*cf((t.seed%7-3)*0.103*u,height*0.61,(t.seed%5-2)*0.17*u)
+        local endPoint=(kink*cf(-0.49*u,height*0.24,0.27*u)).Position
+        limb(draw,"UpperTrunk",at(t.trunk/height-0.01),kink.Position,t.width*0.72,bark)
+        limb(draw,"Leader",kink.Position,endPoint,t.width*0.39,bark)
+        local function woodAt(level)
+            local start=t.trunk/height
+            if level<start then return at(level) end
+            if level<=0.61 then return at(start)+(kink.Position-at(start))*((level-start)/(0.61-start)) end
+            return kink.Position+(endPoint-kink.Position)*((level-0.61)/0.24)
+        end
         local function leavesAt(put,p,w,h,d,shade)
             local leaf=put("Crown_"..t.kind,p,w*u,h*u,d*u,leaves:Lerp(ivory,shade),grass)
             leaf.Shape=Enum.PartType.Ball
@@ -232,28 +247,35 @@ function S.new(city,origin,make,windows,navy)
         else
             local spread=if birch then 6.4 else 8.8
             for k=-1,1 do
-                leavesAt(draw,axis*cf(k*1.83*u,height*(0.80-math.abs(k)*0.155),0)*rot(0,0,-k*0.23),
-                    spread,if birch then 9.1 else 8.55,spread*0.91,0.025*(1-k))
+                leavesAt(draw,axis*cf(k*(1.71+t.seed%5*0.12)*u,height*(0.80-math.abs(k)*0.155+k*0.028),k*u*0.86)*rot(0.14*k,0,-k*0.31),
+                    spread*(0.92+0.07*k),if birch then 8.4 else 8.55,spread*(0.85-k*0.12),0.041*(1-k))
             end
         end
         detail(t.x,t.z,53,function(add)
             local count=if fir then 6 else 5
+            local baseColor=if birch then rgb(105,96,79) else rgb(91,70,53)
+            limb(add,"RootCollar",at(0.001),at(0.058),t.width*1.28,baseColor)
+            limb(add,"TrunkFlare",at(0.057),at(0.119),t.width*1.11,if birch then rgb(172,162,136) else oak)
             for i=1,4 do
-                local root=ground*rot(0,i*pi/2+t.seed%5*0.16,0)
-                limb(add,"Root",at(0.055),(root*cf(1.46*u,0.04,0)).Position,0.42*u,bark)
+                local root=ground*rot(0,i*1.57+(t.seed*i%17)*0.031,0)
+                limb(add,"Root",at(0.037),(root*cf((1.28+t.seed*i%4*0.1)*u,-0.13*u,0)).Position,0.32*u,baseColor)
             end
             if birch then
-                for i=1,4 do
-                    add("BirchMark",axis*cf(0,i*1.61*u,0)*rot(0,0,0.08*i),t.width+0.065,0.16,t.width+0.05,iron,wood)
+                -- Короткие чечевички на касательной, с кремовой корой между ними.
+                for i=1,11 do
+                    local n=(t.seed*53+i*73+i*i*41)%211
+                    local spot=axis*rot(0,i*2.39+n/190,0)*cf(0,(2.86+i*0.587+n%9*0.053)*u,t.width/2-0.026)
+                    add("BirchMark",spot*rot(0,0,(n%11-5)*0.067),
+                        t.width*(0.21+n%7*0.044),0.074+0.019*(n%5),0.105,if i%3==0 then iron else rgb(82,73,62),wood,Enum.PartType.Ball)
                 end
             end
             for i=1,count do
                 local layer=(i-1)%3
                 local ring=axis*rot(0,i*2.4+t.seed%8*0.09,0)
-                local radius=if fir then 4.1-layer*1.14 elseif birch then 3.26 else 4.48
+                local radius=if fir then 4.1-layer*1.14 elseif birch then 2.71+(t.seed*i%9)*0.13 else 4.48
                 local level=(if fir then 0.42 else 0.56)+layer*0.105
                 local tip=ring*cf(radius*u,height*level,0)
-                limb(add,"Bough",at(level-(if fir then -0.035 else 0.155)),tip.Position,(0.39-0.06*layer)*u,bark)
+                limb(add,"Bough",woodAt(level-(if fir then -0.035 else 0.155)),tip.Position,(0.39-0.06*layer)*u,bark)
                 if fir then
                     for j=0,1 do
                         local arm=tip*cf(-0.88*u,j*1.91*u,(j-0.5)*1.59*u)*rot(0.2*i,0,-0.36)
@@ -265,11 +287,87 @@ function S.new(city,origin,make,windows,navy)
                     leavesAt(add,tip*rot(0.23*i,0,0.22),if birch then 2.98 else 5.33,4.62,4.11,0.03*layer)
                     leavesAt(add,fork*rot(0,0.47*i,0.42),3.88,3.90,4.35,0.08+0.018*layer)
                     if birch then
-                        leavesAt(add,tip*cf(0.67*u,-1.92*u,0)*rot(0,0,0.15),2.03,5.76,2.38,0.05)
+                        local fall=1.42+(i*t.seed%9)*0.16
+                        local fringe=tip*cf(0.86*u,-fall*u,-0.49*u)*rot(0.1*i,0,0.19)
+                        limb(add,"DroopingTwig",tip.Position,fringe.Position,0.103*u,bark)
+                        leavesAt(add,fringe,1.67,fall+2.9,1.94,0.05+0.014*i)
                     end
                 end
             end
         end)
+    end
+    local function furniture(layout,path)
+        local function seat(pos,w,d,y)
+            local x,z=pos.x,pos.z
+            local base=cf(x,y,z)
+            for j=-1,1 do
+                draw("SeatBoard",base*cf(0,0,j*d/3),w,0.46,d/3-0.033,if j==0 then oak else rgb(148,95,60),wood)
+                draw("BackBoard",base*cf(0,1.16+j*0.61,d/2+0.12),w,0.565,0.22,oak,wood)
+            end
+            for _,k in {-1,1} do
+                draw("BackStrap",base*cf(k*(w/2-0.73),0.92,d/2+0.25),0.23,2.16,0.14,iron,metal)
+                draw("SeatCleat",base*cf(k*(w/2-0.73),-0.19,d/2+0.08),0.26,0.15,0.39,iron,metal)
+            end
+            detail(x,z,38,function(add)
+                for _,k in {-1,1} do for j=-1,1 do
+                    add("BenchRivet",base*cf(k*(w/2-0.73),1.16+j*0.61,d/2-0.009)*rot(0,pi/2,0),0.041,0.107,0.107,brass,metal,Enum.PartType.Cylinder)
+                end end
+            end)
+        end
+        for _,bin in layout.bins do
+            local x,z=bin.center.x,bin.center.z
+            local foot=cf(x,bin.base,z)
+            local up=rot(0,0,pi/2)
+            draw("BinDrum",foot*cf(0,1.09,0)*up,2.18,1.48,1.48,pine,metal).Shape=Enum.PartType.Cylinder
+            draw("BinLip",foot*cf(0,2.21,0)*up,0.14,1.57,1.57,iron,metal).Shape=Enum.PartType.Cylinder
+            draw("BinShade",foot*cf(0,2.86,0)*up,0.11,1.64,1.64,iron,metal).Shape=Enum.PartType.Cylinder
+            for _,k in {-1,1} do
+                draw("BinSupport",foot*cf(k*0.61,2.54,0),0.14,0.54,0.17,iron,metal)
+            end
+            detail(x,z,36,function(add)
+                for i=0,9 do
+                    add("BinStave",foot*rot(0,pi*i/5,0)*cf(0,1.1,0.735),0.35,1.91,0.073,oak,wood)
+                end
+            end)
+        end
+        for _,p in layout.benches do seat(p,7.4,2.08,1.85) end
+        for _,p in layout.lookouts do seat(p,8.3,1.7,1.57) end
+        for _,x in path.bridges do
+            detail(x,-56,68,function(add)
+                for _,k in {-1,1} do
+                    for z=layout.river.back+1,layout.river.front-1,5.75 do
+                        local post=cf(x+4.86*k,0,z)
+                        add("PostShoe",post*cf(0,0.285,0),0.68,0.23,0.74,iron,metal)
+                        add("RailJoint",post*cf(0,2.98,0),0.55,0.18,0.54,brass,metal)
+                    end
+                end
+            end)
+        end
+        for _,site in layout.shops do
+            local x,z=site.center.x,site.center.z
+            detail(x,z,62,function(add)
+                for _,k in {-1,1} do
+                    local f=cf(x+8.54*k,0,z+8.79)
+                    add("DisplayMullion",f*cf(0,5.47,0),0.16,10.4,0.29,iron,metal)
+                    add("DisplayLintel",f*cf(0,8.92,0),8.35,0.19,0.32,iron,metal)
+                    add("DisplaySill",f*cf(0,0.74,0.38),8.35,0.10,0.44,iron,stone)
+                    add("TillPanel",cf(x+2.32*k,1.63,z-1.855),4.51,2.32,0.09,oak,wood)
+                    add("CounterEdge",cf(x+2.33*k,2.946,z-1.833),4.66,0.128,0.134,brass,metal)
+                    add("DisplayCap",f*cf(0,9.33,0.15),0.37,0.62,0.18,brass,metal)
+                    add("CanopyRib",cf(x+11.6*k,14.26,z+10.14),0.34,0.25,2.28,iron,metal)
+                    add("InteriorDado",cf(x+12.32*k,1.01,z),0.16,1.48,16.96,oak,wood)
+                    add("AwningTie",cf(x+11.6*k,12.68,z+10.04)*rot(-0.74,0,0),0.18,0.18,2.97,iron,metal)
+                end
+            end)
+        end
+        for _,p in layout.bikes do
+            detail(p.x,p.z,44,function(add)
+                for n=1,3 do for _,k in {-1,1} do
+                    local x,z=p.x+2.5*n,p.z+k*1.6
+                    add("StandFoot",cf(x,layout.surface(x,z).top+0.064,z),0.54,0.128,0.56,iron,metal)
+                end end
+            end)
+        end
     end
     local function landmark(site,clock)
         local w,h,d=site.size.x,site.size.y,site.size.z
@@ -308,6 +406,6 @@ function S.new(city,origin,make,windows,navy)
             draw("ClockBand",base*cf(0,20.36,0),w+0.78,0.52,d+0.78,brass,metal)
         end
     end
-    return {house=house,tree=tree,step=step,landmark=landmark}
+    return {furniture=furniture,house=house,tree=tree,step=step,landmark=landmark}
 end
 return S

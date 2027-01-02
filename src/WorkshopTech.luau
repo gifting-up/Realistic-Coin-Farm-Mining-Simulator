@@ -60,6 +60,9 @@ function Tech.chassis(c,detail,x,z,spec)
         c("BoardRail",0.15,6+1.59*k,-0.14,0.1,0.07,3.55,alloy)
     end
     for j=0,1 do
+        for _,k in {-1,1} do
+            c("DimmLatch",0.409,6.37+0.865*k,0.67+0.48*j,0.123,0.141,0.178,frame)
+        end
         c("DIMM",0.328,6.37,0.67+0.48*j,0.115,1.73,0.23,cream)
         c("SATA",0.369,4.78+j*0.268,1.33,0.202,0.185,0.295,if j==0 then blue else cream)
     end
@@ -97,6 +100,14 @@ function Tech.chassis(c,detail,x,z,spec)
     for j=0,3 do detail("ExpansionSlot",x+0.111,4.58+0.173*j,z-2.039,1.38,0.093,0.045,black) end
     detail("ACSocket",x-0.47,3.84,z-2.043,0.524,0.291,0.046,black)
     detail("RockerSwitch",x+0.047,3.84,z-2.058,0.204,0.234,0.076,red)
+    for _,sign in {-1,1} do
+        for _,k in {-1,1} do
+            local bolt=detail("FanStud",x+0.426+0.547*k,6.44+sign*0.547,z-2.067,0.086,0.109,0.109,alloy,metal)
+            bolt.Shape,bolt.Orientation=Enum.PartType.Cylinder,v(0,90,0)
+        end
+        detail("IOStud",x-0.607,6.328+sign*0.973,z-2.057,0.05,0.09,0.09,black).Shape=Enum.PartType.Ball
+        c("FanLatch",1.197,6+sign*0.55,-0.13,0.11,0.056,0.56,alloy)
+    end
     local grille=c("TopMesh",1.14,7.793,0,1.72,0.025,3.55,black)
     grille.Transparency=0.63
     Tech.grid(grille,top,12,24,black,"+")
@@ -139,10 +150,10 @@ function Tech.workshop(parent,origin,power)
         part("AntennaPivot",-15.19,6.673,z,0.25,0.188,0.188,alloy).Shape=Enum.PartType.Cylinder
         part("Antenna",-15.19,7.428,z,0.10,1.54,0.10,black)
     end
-    part("RouterInput",-14.602,5.921,-11.113,0.196,0.143,0.159,alloy)
-    part("RouterPower",-14.518,4.729,-11.113,0.077,2.371,0.077,black)
+    part("RouterInput",-14.602,5.921,-11.113,0.196,0.143,0.159,alloy):SetAttribute("WirePort","routerDC")
     part("RouterAdapter",-14.86,3.464,-11.113,0.721,0.354,0.59,frame)
-    part("WallOutlet",-15.18,3.481,-11.113,0.40,0.692,0.756,cream)
+    part("WallOutlet",-15.24,3.481,-11.113,0.28,0.692,0.756,cream)
+    part("DCBoot",-14.477,3.632,-11.113,0.107,0.146,0.157,black):SetAttribute("WirePort","adapter")
     local indicators={}
     for i=1,8 do
         local z=-10.825+(i-1)*0.45
@@ -150,12 +161,6 @@ function Tech.workshop(parent,origin,power)
         part("PortInset",-14.62,6.12,z,0.044,0.253,0.304,black)
         indicators[i]=part("LinkLED",-14.66,6.44,z,0.08,0.053,0.104,frame,Enum.Material.Neon)
     end
-    -- Первый порт → за столом → гнездо Ethernet на задней панели ПК 01.
-    part("PatchPlug",-14.46,6.12,-10.825,0.29,0.175,0.19,blue)
-    part("PatchCable",-14.17875,6.12,-10.825,0.2725,0.085,0.085,black)
-    part("PatchCable",-14,6.12,-11.35,0.085,0.085,1.135,black)
-    part("PatchCable",-11.75875,6.12,-11.875,4.3975,0.085,0.085,black)
-    part("PatchPlug",-9.56,6.12,-11.8,0.19,0.175,0.21,blue)
     scene.Parent=parent
     local active=rgb(95,236,163)
     return function(data)

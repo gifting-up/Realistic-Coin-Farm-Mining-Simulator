@@ -48,7 +48,7 @@ for _,p in find("Name","ShowcaseRackUpright") do assert(near(lo(p),0.27) and nea
 for _,p in find("Name","ParkBench") do
     local count=0
     for _,leg in find("Name","Stool") do
-        if (leg.Position-p.Position).Magnitude<3.1 and near(hi(leg),lo(p)) and near(lo(leg),0.52) then count+=1 end
+        if math.abs(leg.Position.X-p.Position.X)<3.1 and near(leg.Position.Z,p.Position.Z) and near(hi(leg),lo(p)) and near(lo(leg),L.surface(leg.Position.X-origin.X,leg.Position.Z).top) then count+=1 end
     end
     assert(count==2)
 end
@@ -135,7 +135,7 @@ for _,p in find("Name","MastFoot") do
     local z=p.CFrame.Position.Z
     local water=z>L.river.back and z<L.river.front
     if water then wet+=1 end
-    assert(near(p.CFrame.Position.Y-p.Size.Y/2,if water then 0.48 else -0.02))
+    assert(near(p.CFrame.Position.Y-p.Size.Y/2,if water then 0.48 else L.surface(p.CFrame.Position.X-origin.X,z).top))
 end
 assert(wet>=4)
 at(-80,-110)
@@ -144,6 +144,13 @@ for kind,t in kinds do
     at(t.x,t.z)
     assert(live("Root")>=4 and live("Bough")>=5)
     assert(live("Crown_"..kind)>0)
+    if kind=="birch" then
+        assert(live("DroopingTwig")>=5 and live("BirchMark")>=11)
+        for _,mark in find("Name","BirchMark") do
+            assert(mark.Shape=="Ball" and mark.Size.Z<0.15 and mark.Size.Y<0.2 and mark.Size.X<0.87)
+            assert(not mark.CanCollide and not mark.CanTouch and not mark.CanQuery and not mark.CastShadow)
+        end
+    end
 end
 local count=#items
 at(0,-510)

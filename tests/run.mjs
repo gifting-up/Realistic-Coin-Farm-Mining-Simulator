@@ -34,7 +34,7 @@ try {
       let v=test("view");
       v=inject(v,"HOME",geometry+modules("Route",...shared.slice(0,-1)));
       v=inject(v,"ROOM",modules("Room"));
-      v=inject(v,"SHOP",modules("TechShop","Residents","MenuTour","CityUI"));
+      v=inject(v,"SHOP",modules("Cables","TouchTarget","TechShop","Residents","MenuTour","CityUI"));
       v=inject(v,"RADIO",modules("Radio"));
       return modules("StoreCatalog","Farm")+inject(v,"CLIENT","local function bootClient()\n"+sources.FarmOS+"\nend bootClient()");
     },
@@ -42,6 +42,9 @@ try {
   for (const name of ["workshop","transport","transit","city","scene","house","planning","structures","interior"]) run[name]=()=>objects+geometry+base+modules(...shared,"Transit","Streetscape","World","Residents")+test(name);
   run.details=()=>objects+geometry+base+modules(...shared,"StoreService")+test("details");
   run.residents=()=>objects+geometry+base+modules("CityLayout","Residents")+test("residents");
+  run.cables=()=>objects+geometry+base+modules(...shared,"Cables")+test("cables");
+  run.phone=()=>objects+modules("TouchTarget")+test("phone");
+  run.planting=()=>objects+geometry+base+modules(...shared)+test("planting");
   const names=process.argv.length>2 ? process.argv.slice(2) : Object.keys(run);
   let count=0;
   for (const name of names) {
