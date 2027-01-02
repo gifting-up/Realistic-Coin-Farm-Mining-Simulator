@@ -277,6 +277,14 @@ stand(12,9)
 home.toggle(player,"garage")
 for step=1,24 do
     home.step(0.1,player)
+    local link=get("DriveArm")
+    local carriage=get("Carriage").CFrame.Position
+    local pivot=get("DrivePin").CFrame.Position
+    local last=slats[#slats].CFrame
+    assert(((last*CFrame.new(-0.09,0.5,0)).Position-pivot).Magnitude<0.015)
+    close(((link.CFrame*CFrame.new(link.Size.X/2,0,0)).Position-pivot).Magnitude,0)
+    close(((link.CFrame*CFrame.new(-link.Size.X/2,0,0)).Position-carriage).Magnitude,0)
+    assert(carriage.X>2.44 and carriage.X<14.64)
     for i=2,#slats do
         local top=(slats[i-1].CFrame*CFrame.new(0,0.5,0)).Position
         local bottom=(slats[i].CFrame*CFrame.new(0,-0.5,0)).Position

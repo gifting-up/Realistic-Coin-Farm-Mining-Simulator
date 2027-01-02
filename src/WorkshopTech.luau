@@ -35,6 +35,19 @@ end
 -- Дополнительная оснастка обоих корпусов, в локальных осях нынешнего слота.
 function Tech.chassis(c,detail,x,z,spec)
     local green=rgb(32,109,78)
+    -- Латунные стойки между поддоном и платой, колодки и шлейфы.
+    for _,y in {4.585,7.415} do
+        for _,dz in {-1.635,1.375} do
+            c("Standoff",0.1025,y,dz,0.025,0.122,0.122,gold).Shape=Enum.PartType.Cylinder
+        end
+    end
+    c("ATXHeader",0.397,6.968,1.548,0.263,0.416,0.235,cream)
+    c("ATXBoot",0.52,6.724,1.62,0.213,0.162,0.227,black)
+    c("HarnessEntry",0.52,4.522,1.62,0.34,0.182,0.33,black)
+    c("SATAPlug",0.976,4.184,0.91,0.125,0.121,0.268,black)
+    c("DataLead",0.976,4.488,1.12,0.089,0.098,0.505,red)
+    c("DataLead",0.976,4.633,1.33,0.092,0.216,0.091,red)
+    c("DataLead",0.725,4.78,1.33,0.515,0.093,0.096,red)
     local socket=c("SocketFrame",0.276,6,-0.13,0.02,1.21,1.21,cream)
     Tech.print(socket,right,spec.socket,black)
     c("RetentionLever",0.308,6,-0.79,0.055,1.13,0.04,alloy)
@@ -79,6 +92,8 @@ function Tech.chassis(c,detail,x,z,spec)
     local guard=detail("HexGuard",x+0.426,6.44,z-2.089,1.18,1.18,0.012,black)
     guard.Transparency=0.92
     Tech.grid(guard,Enum.NormalId.Front,7,6,frame,"O")
+    local exhaustHub=detail("ExhaustHub",x+0.426,6.44,z-2.068,0.042,0.298,0.298,alloy)
+    exhaustHub.Shape,exhaustHub.Orientation=Enum.PartType.Cylinder,v(0,90,0)
     for j=0,3 do detail("ExpansionSlot",x+0.111,4.58+0.173*j,z-2.039,1.38,0.093,0.045,black) end
     detail("ACSocket",x-0.47,3.84,z-2.043,0.524,0.291,0.046,black)
     detail("RockerSwitch",x+0.047,3.84,z-2.058,0.204,0.234,0.076,red)
@@ -117,7 +132,17 @@ function Tech.workshop(parent,origin,power)
         end
     end
     part("AlpenetRouter",-15.04,6.17,-9.25,0.68,0.92,4,black)
-    for j=-1,1 do part("Antenna",-15.19,7.36,-9.25+j*1.47,0.10,1.54,0.10,black) end
+    local vent=part("RouterVent",-14.94,6.643,-9.25,0.267,0.026,3.54,frame)
+    Tech.grid(vent,top,2,24,black,"▪")
+    for j=-1,1 do
+        local z=-9.25+j*1.47
+        part("AntennaPivot",-15.19,6.673,z,0.25,0.188,0.188,alloy).Shape=Enum.PartType.Cylinder
+        part("Antenna",-15.19,7.428,z,0.10,1.54,0.10,black)
+    end
+    part("RouterInput",-14.602,5.921,-11.113,0.196,0.143,0.159,alloy)
+    part("RouterPower",-14.518,4.729,-11.113,0.077,2.371,0.077,black)
+    part("RouterAdapter",-14.86,3.464,-11.113,0.721,0.354,0.59,frame)
+    part("WallOutlet",-15.18,3.481,-11.113,0.40,0.692,0.756,cream)
     local indicators={}
     for i=1,8 do
         local z=-10.825+(i-1)*0.45

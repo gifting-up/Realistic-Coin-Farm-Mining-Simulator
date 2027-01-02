@@ -308,7 +308,9 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     part(0,0,13,31,0.06,1,steel,metal).Name="Threshold"
     local apartment=Home.new(model,offset,interact,locale,power)
     for _,x in {-7,7} do
-        part(x,12.71,-4,0.11,1.58,0.11,steel,metal).Name="GarageLampDrop"
+        decorative(part(x,12.71,-4,0.11,1.58,0.11,steel,metal)).Name="GarageLampDrop"
+        decorative(part(x,13.428,-4,0.81,0.142,0.62,steel,metal)).Name="LampMount"
+        decorative(part(x,11.98,-4,3.75,0.14,0.79,steel,metal)).Name="WorkshopShade"
         local lampBar=decorative(part(x,11.86,-4,3.6,0.12,0.68,rgb(218,227,235),neon))
         lampBar.Name="WorkshopLight"
         lamp(lampBar,rgb(229,240,255),13.5,0.48)
@@ -343,8 +345,20 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
     shelf.Name="Shelf"
     shelf.Parent=model
     parent=shelf
+    local function rack(name,x,y,z,w,h,d)
+        local p=decorative(part(x,y,z,w,h,d,steel,metal))
+        p.Name=name
+        return p
+    end
+    for _,k in {-1,1} do
+        rack("RackBrace",-15.1465,4,5,0.093,0.109,10.81).Orientation=Vector3.new(k*42.7,0,0)
+    end
     for _,x in {-15,-12.7} do
-        for _,z in {1,9} do part(x,4,z,0.2,8,0.25,dark,metal) end
+        for _,z in {1,9} do
+            part(x,4,z,0.2,8,0.25,dark,metal)
+            rack("UprightFlange",x+0.126,4,z,0.052,7.76,0.091)
+            for _,y in {1,7} do rack("ShelfBolt",x+0.174,y,z,0.05,0.123,0.123).Shape=Enum.PartType.Cylinder end
+        end
     end
     for y=1,7,2 do
         part(-13.85,y,5,2.6,0.18,8.35,wood,Enum.Material.Wood)
@@ -373,8 +387,14 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         parent=parcel
         local carton=part(-13.65,y,z,1.92,height,1.76,rgb(194,143,89))
         carton.Name="Package_"..sku
+        local flap=decorative(part(-13.65,y+height/2+0.007,z,1.937,0.014,0.349,rgb(151,102,62)))
+        flap.Name="CartonFlap"
+        for _,k in {-1,1} do
+            local fold=decorative(part(-13.65+k*0.762,y+height/2+0.006,z,0.021,0.012,1.749,dark))
+            fold.Name="BoxFold"
+        end
         local tape=wraps[product.kind] or blue
-        decorative(part(-13.65,y+height/2+0.013,z,1.92,0.026,0.21,tape))
+        decorative(part(-13.65,y+height/2+0.027,z,1.92,0.026,0.21,tape))
         decorative(part(-12.674,y,z,0.03,height,0.21,tape))
         local label=sign(carton,product.name,dark)
         label.Parent.Face=Enum.NormalId.Right
@@ -483,12 +503,18 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 part(x+dx,1.5425,-9.6,0.28,2.565,4,graphite,metal)
                 part(x+dx,0.175,-9.6,0.48,0.17,4.1,rubber)
             end
+            detail("DeskCrossbar",x,2.61,-11.43,7.32,0.326,0.202,graphite,metal)
+            for _,k in {-1,1} do
+                detail("DeskBracket",x+k*3.53,2.722,-9.18,0.26,0.206,2.82,silver,metal)
+            end
             if main then strip(x,2.765,-7.55,8.45) end
-            part(x,0.06,-8.05,8.45,0.06,5.8,dark)
+            part(x,0.06,-8.1,8.45,0.06,7.44,dark).Name="ChairMat"
             detail("DeskMat",x+1.23,3.19,-8.68,5.68,0.026,2.22,if main then dark else rubber,Enum.Material.Fabric)
             detail("DeskEdge",x,3.01,-7.407,8.48,0.187,0.041,if main then rgb(164,103,54) else graphite,Enum.Material.Wood)
             detail("CableBasket",x,2.613,-11.266,6.192,0.461,0.521,graphite,metal)
-            detail("Grommet",x+2.42,3.20,-10.96,0.26,0.05,0.27,rubber)
+            local grommet=detail("Grommet",x+2.42,3.20,-10.96,0.05,0.36,0.36,rubber)
+            grommet.Shape,grommet.Orientation=Enum.PartType.Cylinder,Vector3.new(0,0,90)
+            detail("CordInlet",x+2.42,3.232,-10.96,0.173,0.02,0.187,steel,metal)
         end
         local chairModel
         local function addChair(premium)
@@ -540,6 +566,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             part(mx,4.02,-10.78,0.36,1.55,0.34,if main then graphite else silver,metal)
             detail("StandInlay",mx,3.79,-10.59,0.12,0.72,0.04,rubber)
             part(mx,cy,-10.6,width+2*bezel,height+2*bezel,0.28,rubber,metal)
+            detail("VesaArm",mx,4.785,-10.972,0.64,0.518,0.178,graphite,metal)
+            detail("DisplayPlug",mx+0.663,4.742,-10.999,0.278,0.21,0.148,rubber)
+            detail("DisplayWire",mx+0.663,3.941,-11.043,0.063,1.425,0.063,rubber)
+            wire(mx+0.663,-11.043,x+2.42,-10.96)
             local shield=detail("DisplayShell",mx,cy,-10.835,width*0.86,height*0.79,0.18,trim,metal)
             WorkshopTech.grid(shield,Enum.NormalId.Front,20,7,rubber,"|")
             detail("DisplayLine",mx,cy+height/2+bezel*0.55,-10.449,width,0.027,0.025,trim,metal)
@@ -647,8 +677,10 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             end
             component("Rim",1.14,3.26,0,2.1,0.16,4.01,trim)
             WorkshopTech.chassis(component,detail,tower,z0,farm.specs[i])
-            local glass=component("CaseGlass",2.16,5.51,0,0.05,4.32,3.77,rgb(53,99,123),Enum.Material.Glass)
-            glass.Transparency=0.83
+            -- Открытое сервисное окно над коротким стеклом отсека питания.
+            component("ServiceRail",2.16,4.438,0,0.085,0.071,3.781,trim)
+            local glass=component("CaseGlass",2.16,3.871,0,0.05,1.063,3.77,rgb(53,99,123),Enum.Material.Glass)
+            glass.Transparency=0.70
             glass.Reflectance=0.055
             local stripLight=component("CaseLight",1.82,7.63,0,0.14,0.05,3.54,if main then blue else white,neon)
             lamp(stripLight,rgb(203,233,255),3.5,0.42)
@@ -666,7 +698,20 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
             printFace(drive,right,farm.specs[i].disk.."\n||| ||| | ||",rubber,270,112)
             component("SATACable",0.97,4.287,0.91,0.09,0.31,0.119,red)
             for n=0,2 do
-                component("PowerLead",0.36,5.91,1.56+0.071*n,0.1,2.34,0.045,if main then spectrum[n+1] else graphite)
+                component("PowerLead",0.52,5.628,1.549+0.071*n,0.1,2.03,0.045,if main then spectrum[n+1] else graphite)
+            end
+            detail("ACPlug",tower-0.47,3.84,-11.768,0.288,0.206,0.205,rubber)
+            detail("ACLead",tower-0.47,3.637,-11.819,0.071,0.34,0.071,rubber)
+            detail("ACOutlet",tower-0.47,3.32,-11.88,0.566,0.344,0.24,ivory)
+            if not main then
+                -- Второй патч-корд под окном появляется только вместе с ПК 02.
+                local jack=tower-0.6
+                detail("LAN2Plug",jack,6.12,-11.791,0.19,0.175,0.21,blue)
+                detail("LAN2Plug",-14.456,6.12,-10.375,0.29,0.175,0.19,blue)
+                detail("LAN2",jack,4.892,-11.809,0.074,2.456,0.074,rubber)
+                detail("LAN2",(-14.35+jack)/2,3.663,-11.809,jack+14.42,0.074,0.074,rubber)
+                detail("LAN2",-14.35,3.663,-11.092,0.074,0.074,1.434,rubber)
+                detail("LAN2",-14.35,4.892,-10.375,0.074,2.456,0.074,rubber)
             end
             -- Три впускных вентилятора в одной вертикальной плоскости.
             for n=0,2 do
@@ -823,7 +868,13 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
         baffle.Name="AcousticBaffle"
         WorkshopTech.grid(baffle,Enum.NormalId.Back,8,14,steel)
         box.Name="Speaker"
-        part(x,3.245,-10.41,0.92,0.13,0.91,steel)
+        decorative(part(x,3.238,-10.41,0.92,0.126,0.91,steel,metal)).Name="PulseBase"
+        local dial=decorative(part(x,4.806,-10.39,0.162,0.376,0.376,steel,metal))
+        dial.Name,dial.Shape,dial.Orientation="PulseDial",Enum.PartType.Cylinder,Vector3.new(0,0,90)
+        decorative(part(x,4.897,-10.288,0.036,0.02,0.149,dark))
+        decorative(part(x,3.58,-10.904,0.24,0.15,0.138,steel,metal)).Name="PulseJack"
+        decorative(part(x,3.405,-10.951,0.064,0.362,0.064,dark)).Name="PulseWire"
+        decorative(part(x-0.669,3.223,-10.951,1.342,0.042,0.042,dark)).Name="PulseWire"
         for _,y in {3.73,4.36} do
             local d=if y<4 then 0.71 else 0.38
             for n,c in {steel,rgb(12,21,30),rgb(73,98,118)} do
@@ -831,17 +882,17 @@ function Room.new(slot,interact,unpackItem,farm,locale,Home,path,District)
                 local driver=part(x,y,-10+n*0.043,0.055,size,size,c)
                 driver.Orientation=Vector3.new(0,90,0)
                 driver.Shape=Enum.PartType.Cylinder
-                driver.CanCollide=false
+                decorative(driver)
                 if n==3 and y<4 then emitter=driver; driver.Name="Woofer" end
             end
         end
-        part(x+0.32,4.6,-9.967,0.06,0.053,0.05,green,neon)
+        decorative(part(x+0.32,4.6,-9.927,0.06,0.053,0.05,green,neon))
         parent=model
     end
     model.Parent=workspace
     return {transportStep=transportStep,swimming=swimming,rescue=rescue,atTerminal=atTerminal,zone=zone,ride=ride,unseat=unseat,arrive=arrive,within=within,spawn=spawn,model=model,apartment=apartment,near=near,nearBox=nearBox,home=home,outside=outside,
         speaker=function() return emitter end,update=function(data)
-        apartment.update(data)
+        apartment.update(data,path.minutes(data.seconds,data.clockShift))
         updateEquipment(data)
         local ru=isRussian(data)
         District.localize(public,ru)

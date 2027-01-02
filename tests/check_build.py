@@ -8,7 +8,7 @@ manifest = json.loads(Path("default.project.json").read_text())["tree"]
 xml = ET.parse("CoinFarm.rbxlx")
 expected = {
     "ReplicatedStorage": set("MenuTour CityLayout CityUI Effects Farm Radio Residents Route StoreCatalog TechShop Transit Streetscape World".split()),
-    "ServerScriptService": set("BusinessRules District Home HousePower HouseShell Interaction Room Server StoreService TransportCollision WorkshopTech".split()),
+    "ServerScriptService": set("BusinessRules District Fittings Home HousePower HouseShell Interaction Room Server StoreService TransportCollision WorkshopTech".split()),
     "StarterPlayer/StarterPlayerScripts": {"FarmOS"},
 }
 files = set()

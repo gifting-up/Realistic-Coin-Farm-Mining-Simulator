@@ -86,6 +86,9 @@
       "Server": {
         "$path": "src/Server.server.luau"
       },
+      "Fittings": {
+        "$path": "src/Fittings.luau"
+      },
       "Home": {
         "$path": "src/Home.luau"
       },

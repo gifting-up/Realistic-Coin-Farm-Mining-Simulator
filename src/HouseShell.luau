@@ -17,7 +17,7 @@ function Shell.build(part,light)
         end
         local function trim(...)
             local p=block(...)
-            p.CanCollide,p.CanQuery,p.CanTouch=false,false,false
+            p.CanCollide,p.CanQuery,p.CanTouch,p.CastShadow=false,false,false,false
             return p
         end
         local function wall(a,b,low,high)
@@ -63,10 +63,15 @@ function Shell.build(part,light)
                 block("WindowJamb",u+s*(w-frame)/2,y,n,frame,h-2*frame,depth,slate,metal)
                 trim("WindowReveal",u+s*(w+0.22)/2,y,0.08,0.22,h,0.16,ivory)
             end
+            -- Внутренний штапик прижимает стекло к четверти профиля.
+            for _,k in {-1,1} do
+                trim("GlazingBead",u,y+k*(h/2-frame-0.037),n-0.109,w-2*frame,0.074,0.098,coal,metal)
+                trim("PaneSeal",u+k*(w/2-frame-0.037),y,n-0.107,0.074,h-2*frame-0.148,0.094,coal)
+            end
             for i=1,count-1 do
                 for _,faceSign in {-1,1} do
                     local d=depth/2-0.08
-                    trim("WindowMullion",a+w*i/count,y,n+faceSign*(0.06+d/2),0.14,h-2*frame,d,slate,metal)
+                    trim("WindowMullion",a+w*i/count,y,n+faceSign*(0.06+d/2),0.14,h-2*frame-(if faceSign<0 then 0.148 else 0),d,slate,metal)
                 end
             end
             trim("WindowSill",u,low-0.115,0.23,w+0.84,0.23,0.46,slate,metal)
