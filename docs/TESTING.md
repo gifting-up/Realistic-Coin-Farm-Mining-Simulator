@@ -1,9 +1,9 @@
 # Проверка игры
 
 <a id="stage5"></a>
-## Этап 5 · локальный Place · Alpha v0.2.0
+## Этап 5 · ревизия 18 · Alpha v0.2.0
 
-База `a956332` после этапа 4. Выполнены npm ci из локального кеша, npm test (874 проверки верхнего уровня, 16 наборов плюс вложенные проверки), npm run build (Rojo 7.5.1) и python3 tests/check_build.py. Все 26 исходников в XML совпали, включая Fittings в ServerScriptService. Две сборки совпали побайтно. SHA-256 файла CoinFarm-Alpha-0.2.0-Interior.rbxlx равен `33760530fa393ad036001363308170f07ed387b01a00ece8e557d55ab185732f`. Публикации не было.
+База `a956332` после этапа 4. Выполнены npm ci из локального кеша, npm test (874 проверки верхнего уровня, 16 наборов плюс вложенные проверки), npm run build (Rojo 7.5.1) и python3 tests/check_build.py. Все 26 исходников в XML совпали, включая Fittings в ServerScriptService. Две сборки совпали побайтно. SHA-256 файла CoinFarm-Alpha-0.2.0-Interior.rbxlx равен `33760530fa393ad036001363308170f07ed387b01a00ece8e557d55ab185732f`. После отдельного разрешения [GitHub Actions](https://github.com/gifting-up/Realistic-Coin-Farm-Mining-Simulator/actions/runs/53264856733) повторил тесты и проверку XML для e79bb93. Roblox подтвердил ревизию 18.
 
 ### Воспроизводимый подсчёт
 
